@@ -20,6 +20,10 @@
   // The next day of the plan you're following (see nextRoutine).
   const next = $derived(nextRoutine(routines, db().sessions.map((s) => s.routineId)));
   // The rest of that plan first, then everything else.
+  /** What the suggested routine holds, for a glance before starting. */
+  const nextExercises = $derived(
+    next ? next.blocks.flatMap((b) => b.items).flatMap((p) => exercise(p.exerciseId)?.name ?? []) : [],
+  );
   const others = $derived.by(() => {
     const plan = next ? planOf(next.name) : '';
     const rest = routines.filter((r) => r.id !== next?.id);
@@ -95,8 +99,11 @@
         <div class="grow">
           <p class="small muted">Up next{planOf(next.name) ? ` · ${planOf(next.name)}` : ''}</p>
           <h2 class="next-name">{dayOf(next.name)}</h2>
+          <p class="small muted lineup">{nextExercises.join(', ')}</p>
         </div>
-        <MuscleMap sets={routineSetsPerMuscle(next, exercise)} height={112} />
+        <a class="map-link" href="#/routines/{encodeURIComponent(next.id)}" aria-label="See the {dayOf(next.name)} routine">
+          <MuscleMap sets={routineSetsPerMuscle(next, exercise)} height={112} />
+        </a>
       </div>
       <button class="btn go block" onclick={() => start(next)}>Start workout</button>
     </article>
@@ -144,7 +151,7 @@
     <section class="section">
       <h2 class="h2">Last workout</h2>
       <a class="list-link surface pad lastw" href="#/session/{encodeURIComponent(last.id)}">
-        <span class="gym-dot" style:background={gymColor(gym(last.gymId))}></span>
+        <span class="gym-dot" style:--gym={gymColor(gym(last.gymId))}></span>
         <span class="grow">
           <span class="h3">{dayOf(last.name)}</span>
           <span class="small muted">{planOf(last.name) ? `${planOf(last.name)} · ` : ''}{dayLabel(last.startedAt)} at {gym(last.gymId)?.name}, {tonnes(last.blocks.flatMap((b) => b.items).reduce((t, i) => t + volume(i.sets), 0))} lifted</span>
@@ -191,6 +198,8 @@
 
   .next { display: grid; gap: 14px; padding: 20px 18px 18px; }
   .next p { margin: 0; }
+  .next p.lineup { margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .map-link { flex: none; display: block; border-radius: var(--r-md); }
   .next-head { display: flex; align-items: center; gap: 12px; --map-body: var(--iron-3); --map-rest: color-mix(in srgb, var(--chalk-faint) 35%, var(--iron-3)); }
   .next-name { font: 700 1.75rem/1.15 var(--font); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 
@@ -203,8 +212,8 @@
   /* Same marking as the History calendar: lifted surface plus a dot in the gym's colour. */
   .day.trained { background: var(--iron-3); color: var(--chalk); }
   .day.trained::after {
-    content: ''; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px;
-    border-radius: 50%; background: var(--c);
+    content: ''; position: absolute; bottom: 4px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px;
+    border-radius: 50%; box-shadow: inset 0 0 0 1.75px var(--c);
   }
   .today .day { box-shadow: inset 0 0 0 1.5px var(--chalk-dim); color: var(--chalk); }
 

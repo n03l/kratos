@@ -140,7 +140,7 @@
       <div class="scope stack">
         <div class="seg" role="group" aria-label="Which gyms to include">
           <button aria-pressed={!allGyms} onclick={() => (allGyms = false)}>
-            <span class="gym-dot" style:background={gymColor(here)}></span> {here?.name}
+            <span class="gym-dot" style:--gym={gymColor(here)}></span> {here?.name}
           </button>
           <button aria-pressed={allGyms} onclick={() => (allGyms = true)}>All gyms</button>
         </div>
@@ -160,7 +160,7 @@
           <li class="hrow">
             <a class="spread plain" href="#/session/{encodeURIComponent(h.session.id)}">
               <span class="h3">{dayLabel(h.session.startedAt)}</span>
-              <span class="small muted where"><span class="gym-dot" style:background={gymColor(gym(h.session.gymId))}></span>{gym(h.session.gymId)?.name}</span>
+              <span class="small muted where"><span class="gym-dot" style:--gym={gymColor(gym(h.session.gymId))}></span>{gym(h.session.gymId)?.name}</span>
             </a>
             <p class="sets num">
               {#each h.entry.sets.filter((s) => s.type !== 'warmup') as s (s.id)}
@@ -231,7 +231,7 @@
           {#each db().gyms as g (g.id)}
             <div class="gym-setup" class:with-step={stack}>
               <label class="field">
-                <span class="where"><span class="gym-dot" style:background={gymColor(g)}></span>{g.name}</span>
+                <span class="where"><span class="gym-dot" style:--gym={gymColor(g)}></span>{g.name}</span>
                 <input autocomplete="off" class="input" value={setupNote(ex.id, g.id) ?? ''} placeholder="e.g. Seat 4, pin 7"
                   onchange={(e) => setSetupNote(ex.id, g.id, e.currentTarget.value)} maxlength="200" />
               </label>

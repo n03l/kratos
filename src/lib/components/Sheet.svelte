@@ -2,7 +2,9 @@
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
 
-  let { open = $bindable(false), title, children }: { open: boolean; title: string; children: Snippet } = $props();
+  let {
+    open = $bindable(false), title, subtitle, children,
+  }: { open: boolean; title: string; subtitle?: string; children: Snippet } = $props();
   let dlg: HTMLDialogElement;
 
   $effect(() => {
@@ -16,7 +18,10 @@
   <div class="sheet">
     <div class="grip" aria-hidden="true"></div>
     <header class="spread">
-      <h2 class="h2">{title}</h2>
+      <div class="titles">
+        <h2 class="h2">{title}</h2>
+        {#if subtitle}<p class="muted sub">{subtitle}</p>{/if}
+      </div>
       <button class="icon-btn" onclick={() => (open = false)} aria-label="Close"><Icon name="close" /></button>
     </header>
     {#if open}{@render children()}{/if}
@@ -42,7 +47,9 @@
   dialog::backdrop { background: rgb(5 6 8 / 0.65); }
   .sheet { padding: 8px 16px calc(20px + var(--safe-b)); }
   .grip { width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 2px; background: var(--iron-3); }
-  header { margin-bottom: 12px; }
+  header { margin-bottom: 12px; align-items: flex-start; }
+  .titles { min-width: 0; }
+  .sub { margin: 2px 0 0; overflow-wrap: anywhere; }
   @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
   @media (min-width: 900px) {
     dialog { inset: 0; margin: auto; border-radius: var(--r-lg); height: fit-content; }

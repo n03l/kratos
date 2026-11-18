@@ -88,10 +88,13 @@ Exercises with `measure: 'time'` log `durationSec` with `reps` 0, use `TimedSche
 5 s at a time (`suggestNext`). Drop sets (`type: 'drop'`) are planned from `StraightScheme.drops`/`dropPct`
 with `dropWeight` and don't count towards progression. Myo-reps were removed (snapshot 6): `validate.ts` turns
 planned myo-reps into straight sets, and `myo`/`mini` set types remain only so older workouts load and show. Set rows step weight and reps in place (`stepValue` with `stepFor`); the set editor sheet handles typing, set
-type and delete. Saved workouts are edited through the store's
+type and delete. Row targets are sized for the gym floor: 44 px steppers (38 px under a 330 px card, by container
+query), a 46 px tick, and the badge is a label, not a button. Check a change at 360 px with Arial-metric fonts:
+headless Linux renders the wider DejaVu Sans, which clips numbers phones show in full. Saved workouts are edited through the store's
 `updateSessionDetails`, `addSavedSet`, `removeSavedSet`, `addSavedExercise`, `removeSavedExercise` and
 `deleteSession`: every saved set stays `done`, empty exercises and blocks are removed, and workouts stay sorted
-newest first. Show sets with `setText()` (src/lib/format.ts) and records with `recordText()`,
+newest first. Removing an exercise from the workout in progress keeps it in `app.removed` for an undo
+(`undoRemoveExercise`). The summary compares each exercise with the previous workout (`logic/compare.ts`). Show sets with `setText()` (src/lib/format.ts) and records with `recordText()`,
 never by hand, so "BW +10 kg × 6" and "45 s" stay consistent.
 
 ## Rest timer and sound
@@ -188,7 +191,8 @@ Dark only. Tokens live on `:root` in `src/app.css`. Use them, don't hard-code co
   red = destructive. Don't reuse them for decoration. The logo (`Logo.svelte`, from `public/icon.svg`) is the one
   exception.
 - Gym tags: `GYM_COLORS` in fixed order (red, blue, green, violet). The order was validated for colour-blind
-  separation on `--iron-1`; re-run the palette check if it changes.
+  separation on `--iron-1`; re-run the palette check if it changes. Gyms are drawn as rings (`.gym-dot` with
+  `--gym`), never solid fills, so they don't read as the plate meanings. Drop-set badges are neutral, not blue.
 - Type: the system font stack (`--font`, same as Klepsydra and Vigo), no web fonts; `.num` adds tabular figures. Main controls are ≥ 44 px tall; secondary chips are smaller but keep 30 px or more.
 - Charts follow `Chart.svelte`: 2 px lines, recessive grid, hover tooltip, table view, legend for ≥ 2 series.
 

@@ -98,12 +98,11 @@
     editorOpen = true;
   }
 
-  /** "Set 2 · Bench press", "Warmup set · Bench press". */
+  /** "Set 2", "Warmup set"; the sheet shows the exercise below. */
   function editorTitle(set: LoggedSet | null) {
-    if (!set) return ex.name;
+    if (!set) return 'Set';
     const { badge } = describe(set);
-    const kind = { warmup: 'Warmup set', working: `Set ${badge}`, myo: 'Activation set', mini: `Mini-set ${badge}`, drop: 'Drop set' }[set.type];
-    return `${kind} · ${ex.name}`;
+    return { warmup: 'Warmup set', working: `Set ${badge}`, myo: 'Activation set', mini: `Mini-set ${badge}`, drop: 'Drop set' }[set.type];
   }
 
   function act(fn: () => void) {
@@ -241,10 +240,10 @@
 
 <style>
   .card {
-    --set-cols: 28px minmax(0, 1.15fr) minmax(0, 1fr) 44px;
+    container-type: inline-size;
     display: grid;
     gap: 12px;
-    padding: 16px 14px 10px;
+    padding: 16px 10px 10px;
     background: var(--iron-1);
     border-radius: var(--r-lg);
     scroll-margin-top: 130px;
@@ -264,7 +263,7 @@
   }
   /* Room for the sticky workout bar when scrolled to. */
   .card :global(.row) { scroll-margin: 140px 0 calc(var(--nav-h) + 110px); }
-  .head { display: flex; align-items: flex-start; gap: 10px; }
+  .head { display: flex; align-items: flex-start; gap: 10px; padding-left: 4px; }
   .titles { flex: 1; min-width: 0; }
   .name { display: block; text-decoration: none; overflow-wrap: anywhere; font-size: 1.125rem; }
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: 2px; color: var(--chalk-dim); }
@@ -287,9 +286,15 @@
   .target { font-size: 1rem; font-weight: 600; color: var(--ink-yellow); }
   .sets { display: grid; gap: 2px; }
   /* Timed sets have a start button between the time and the tick. */
-  .card.timed { --set-cols: 28px minmax(0, 1fr) 64px 42px 44px; }
-  .cols { display: grid; grid-template-columns: var(--set-cols); gap: 6px; padding-bottom: 2px; }
-  .cols span:nth-child(n + 2) { text-align: center; }
+  /* Badge, weight stepper (takes the rest), reps stepper (room for two digits), tick. */
+  .sets { --step-w: 44px; --set-cols: 22px minmax(0, 1fr) calc(var(--step-w) * 2 + 28px) 46px; }
+  .card.timed .sets { --set-cols: 22px minmax(0, 1fr) 64px 44px 46px; }
+  /* Narrow phones (360 px): the steppers give way a little so the numbers still fit. */
+  @container (max-width: 330px) {
+    .sets { --step-w: 38px; }
+  }
+  .cols { display: grid; grid-template-columns: var(--set-cols); gap: 4px; padding-bottom: 2px; }
+  .cols span { text-align: center; }
   .last { margin: 0; overflow-wrap: anywhere; }
   .warm-toggle {
     min-height: 40px; border: 1px dashed var(--line); border-radius: var(--r-sm);

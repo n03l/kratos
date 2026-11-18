@@ -7,7 +7,7 @@
   import RestPicker from '../lib/components/RestPicker.svelte';
   import {
     addExercise, app, db, discardWorkout, exercise, finishWorkout, gym, gymColor, logUnticked, renameWorkout, setBlockRest, startRest,
-    switchGym, unloggedSets,
+    switchGym, undoRemoveExercise, unloggedSets,
   } from '../lib/store.svelte';
   import { formatRest, itemRest } from '../lib/logic/rest';
   import type { SessionBlock } from '../lib/model';
@@ -82,6 +82,15 @@
     document.getElementById(`set-${req.setId}`)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
   });
 
+  // The undo for a removed exercise stays a few seconds, then the removal stands.
+  $effect(() => {
+    const n = app.removed?.n;
+    if (n === undefined) return;
+    const t = setTimeout(() => { if (app.removed?.n === n) app.removed = null; }, 8000);
+    return () => clearTimeout(t);
+  });
+  const removedSets = $derived(app.removed?.item.sets.filter((x) => x.done).length ?? 0);
+
   let finishError = $state('');
 
   function finish() {
@@ -107,8 +116,8 @@
     <header class="bar">
       <div class="top">
         <div class="grow">
-          <h1 class="wname">{s.name}</h1>
-          <span class="num elapsed muted">{clock(app.now - Date.parse(s.startedAt))} · {doneCount} of {allSets.length} sets</span>
+          <h1 class="wname">{dayOf(s.name)}</h1>
+          <span class="num elapsed muted">{clock(app.now - Date.parse(s.startedAt))} · {doneCount} of {allSets.length} sets{planOf(s.name) ? ` · ${planOf(s.name)}` : ''}</span>
         </div>
         <button class="icon-btn round" onclick={() => (menuOpen = true)} aria-label="Workout options"><Icon name="more" /></button>
         <button class="btn sm go" onclick={() => (finishing = true)}>Finish</button>
@@ -116,19 +125,31 @@
       <div class="progress" role="progressbar" aria-label="Sets logged" aria-valuemin={0} aria-valuemax={allSets.length} aria-valuenow={doneCount}>
         <div class="fill" style:transform="scaleX({allSets.length ? doneCount / allSets.length : 0})"></div>
       </div>
+      {#if app.removed}
+        <div class="undo small" role="status">
+          <span class="grow-text">
+            Removed {exercise(app.removed.item.exerciseId)?.name ?? 'exercise'}{removedSets ? ` and ${removedSets} logged ${removedSets === 1 ? 'set' : 'sets'}` : ''}
+          </span>
+          <button class="btn sm" onclick={undoRemoveExercise}>Undo</button>
+        </div>
+      {/if}
     </header>
 
     {#if app.gymNotice}
       <div class="gym-notice small" class:busy={app.gymNotice.busy} role="status">
         <Icon name="pin" size={18} />
-        <span class="grow-text">{app.gymNotice.text}</span>
-        {#if app.gymNotice.undoGymId}
-          <button class="btn sm ghost" onclick={() => { switchGym(app.gymNotice!.undoGymId!); app.gymNotice = null; }}>
-            Use {gym(app.gymNotice.undoGymId)?.name}
-          </button>
-        {/if}
+        <span class="notice-text">{app.gymNotice.text}</span>
         {#if !app.gymNotice.busy}
           <button class="icon-btn" onclick={() => (app.gymNotice = null)} aria-label="Dismiss"><Icon name="close" size={18} /></button>
+          <div class="notice-actions">
+            {#if app.gymNotice.undoGymId}
+              <button class="btn sm ghost" onclick={() => { switchGym(app.gymNotice!.undoGymId!); app.gymNotice = null; }}>
+                Use {gym(app.gymNotice.undoGymId)?.name}
+              </button>
+            {:else}
+              <button class="btn sm ghost" onclick={() => { app.gymNotice = null; gymOpen = true; }}>Pick gym</button>
+            {/if}
+          </div>
         {/if}
       </div>
     {/if}
@@ -172,7 +193,7 @@
       </button></li>
       <li><button class="list-link" onclick={() => menu(() => (gymOpen = true))}>
         <Icon name="pin" /><span class="opt">Gym</span>
-        <span class="muted gym-name"><span class="gym-dot" style:background={gymColor(currentGym)}></span>{currentGym?.name}</span>
+        <span class="muted gym-name"><span class="gym-dot" style:--gym={gymColor(currentGym)}></span>{currentGym?.name}</span>
       </button></li>
       <li><button class="list-link" onclick={() => menu(() => (picking = true))}><Icon name="plus" /><span class="opt">Add exercise</span></button></li>
       <li><button class="list-link" onclick={() => menu(() => { draftName = dayOf(s.name); renaming = true; })}>
@@ -208,9 +229,12 @@
         <span>Notes</span>
         <textarea class="input" maxlength="5000" bind:value={s.notes} placeholder="How did it feel? Anything to change next time?"></textarea>
       </label>
-      {#if unloggedCount}
+      {#if unloggedCount && doneCount}
+        <button class="btn primary block" onclick={finish}>Save without them</button>
+        <button class="btn ghost block" onclick={() => { logUnticked(); finish(); }}>Log them as planned too</button>
+      {:else if unloggedCount}
         <button class="btn primary block" onclick={() => { logUnticked(); finish(); }}>Log them as planned and save</button>
-        <button class="btn ghost block" onclick={finish} disabled={doneCount === 0}>Save without them</button>
+        <p class="small faint">Only sets you tick are saved. Use this if you did them all as planned.</p>
       {:else}
         <button class="btn primary block" onclick={finish} disabled={doneCount === 0}>Save workout</button>
       {/if}
@@ -255,6 +279,10 @@
   .grow { flex: 1; min-width: 0; display: grid; }
   .wname { font: 600 1.125rem/1.2 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .elapsed { font-size: 0.9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .undo {
+    display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 12px;
+    border-radius: var(--r-md); background: var(--iron-2); color: var(--chalk);
+  }
   .progress { height: 3px; border-radius: 2px; background: var(--iron-2); overflow: hidden; }
   .progress .fill { height: 100%; background: var(--go); transform-origin: left; transition: transform 250ms ease-out; }
   .opt { flex: 1; }
@@ -276,13 +304,16 @@
   .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 
   .gym-notice {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 8px 8px 12px;
-    border-radius: var(--r-md); background: var(--iron-1); color: var(--chalk-dim);
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 4px 4px 8px 12px;
+    border-radius: var(--r-md); background: var(--iron-1); color: var(--chalk-dim); font-size: 0.875rem; line-height: 1.35;
   }
   .gym-notice :global(svg:first-child) { flex: none; color: var(--chalk-faint); }
   .gym-notice.busy :global(svg:first-child) { animation: blink 1.2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: 0.3; } }
   .grow-text { flex: 1 1 180px; min-width: 0; }
+  .notice-text { padding: 6px 0; }
+  .notice-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-left: -12px; }
+  .gym-notice.busy { padding-bottom: 4px; }
   .empty { padding: 28px 18px; text-align: center; }
   .empty p { margin: 0; }
   .unticked { list-style: none; margin: -4px 0 0; padding: 0; display: grid; gap: 4px; }

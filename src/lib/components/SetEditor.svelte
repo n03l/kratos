@@ -39,7 +39,7 @@
   const types: [SetType, string][] = [['warmup', 'Warmup'], ['working', 'Working'], ['drop', 'Drop']];
 </script>
 
-<Sheet bind:open {title}>
+<Sheet bind:open {title} subtitle={ex.name}>
   {#if set}
     {@const s = set}
     <div class="editor">

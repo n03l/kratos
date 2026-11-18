@@ -21,6 +21,13 @@
     if (settings.sound) setTimeout(() => beep('end', settings.soundVolume), 50);
   }
 
+  // Links into the page; the URL hash is the router's, so these scroll instead.
+  const sections = [['more-gyms', 'Gyms'], ['more-rest', 'Rest timer'], ['more-screen', 'Screen'], ['more-data', 'Backup and data']] as const;
+  function jump(id: string) {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  }
+
   let restOpen = $state(false);
   let draftRest = $state(120);
   function addGym() {
@@ -34,7 +41,20 @@
 <section class="page">
   <h1 class="title">More</h1>
 
-  <section class="section">
+  <nav class="jump" aria-label="Sections">
+    {#each sections as [id, label] (id)}
+      <button class="chip" onclick={() => jump(id)}>{label}</button>
+    {/each}
+  </nav>
+
+  <section class="section" id="more-training">
+    <h2 class="h2">Training</h2>
+    <ul class="list">
+      <li><a class="list-link" href="#/routines"><Icon name="routine" /><span class="grow h3">Routines</span><Icon name="chevron" /></a></li>
+    </ul>
+  </section>
+
+  <section class="section" id="more-gyms">
     <div class="spread">
       <h2 class="h2">Gyms</h2>
       <button class="btn sm ghost" onclick={addGym}><Icon name="plus" size={18} /> Add gym</button>
@@ -43,7 +63,7 @@
       {#each db().gyms as g (g.id)}
         <li>
           <a class="list-link" href="#/gyms/{encodeURIComponent(g.id)}">
-            <span class="gym-dot big" style:background={gymColor(g)}></span>
+            <span class="gym-dot big" style:--gym={gymColor(g)}></span>
             <span class="grow">
               <span class="h3">{g.name}{#if settings.defaultGymId === g.id}<span class="def small">Default</span>{/if}</span>
               <span class="small muted">{formatWeight(g.bar)} kg bar, plates {g.plates.map(formatWeight).join(' ')}, stacks +{formatWeight(g.stackIncrement)} kg</span>
@@ -69,14 +89,7 @@
     </ul>
   </section>
 
-  <section class="section">
-    <h2 class="h2">Training</h2>
-    <ul class="list">
-      <li><a class="list-link" href="#/routines"><Icon name="routine" /><span class="grow h3">Routines</span><Icon name="chevron" /></a></li>
-    </ul>
-  </section>
-
-  <section class="section">
+  <section class="section" id="more-rest">
     <h2 class="h2">Rest timer</h2>
     <ul class="list">
       <li>
@@ -121,7 +134,7 @@
     <p class="small faint">Set rest per exercise from its card in a workout, in a routine, or on the exercise's Setup tab. Supersets have their own rest after each round.</p>
   </section>
 
-  <section class="section">
+  <section class="section" id="more-screen">
     <h2 class="h2">Screen</h2>
     <ul class="list">
       <li>
@@ -145,8 +158,8 @@
     {#if wake.error && settings.keepScreenOn}<p class="error small" role="alert">{wake.error}</p>{/if}
   </section>
 
-  <section class="section">
-    <h2 class="h2">Data</h2>
+  <section class="section" id="more-data">
+    <h2 class="h2">Backup and data</h2>
     <DataTools />
   </section>
 
@@ -171,7 +184,9 @@
 
 <style>
   .grow { flex: 1; display: grid; min-width: 0; text-align: left; }
-  .big { width: 14px; height: 14px; }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -8px; }
+  .section { scroll-margin-top: 16px; }
+  .big { width: 14px; height: 14px; box-shadow: inset 0 0 0 3px var(--gym); }
   .def { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--iron-2); color: var(--chalk-dim); font-weight: 500; }
   .val { font-size: 1.2rem; font-weight: 600; }
   .located { display: inline-flex; align-items: center; gap: 4px; }

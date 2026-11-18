@@ -9,7 +9,7 @@
 
 {#if chip}
   <button class="chip gym" onclick={() => (open = true)} aria-label="Gym: {current?.name}. Change gym">
-    <span class="dot" style:background={gymColor(current)}></span>
+    <span class="dot" style:--gym={gymColor(current)}></span>
     {current?.name}
   </button>
 {/if}
@@ -20,7 +20,7 @@
     {#each db().gyms as g (g.id)}
       <li>
         <button class="pick" aria-pressed={g.id === app.gymId} onclick={() => { switchGym(g.id); app.gymNotice = null; open = false; }}>
-          <span class="dot lg" style:background={gymColor(g)}></span>
+          <span class="dot lg" style:--gym={gymColor(g)}></span>
           <span class="name">{g.name}</span>
           {#if g.id === app.gymId}<Icon name="check" />{/if}
         </button>
@@ -32,8 +32,8 @@
 
 <style>
   .gym { color: var(--chalk); max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
-  .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-  .dot.lg { width: 14px; height: 14px; }
+  .dot { flex: none; width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 2.5px var(--gym); }
+  .dot.lg { width: 14px; height: 14px; box-shadow: inset 0 0 0 3px var(--gym); }
   .hint { margin: 0 0 8px; }
   .pick {
     display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px;

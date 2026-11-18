@@ -5,7 +5,7 @@
   import SetEditor from '../lib/components/SetEditor.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
   import {
-    addSavedExercise, addSavedSet, currentGym, db, deleteSession, exercise, gym, gymColor, historyByExercise,
+    addSavedExercise, addSavedSet, currentGym, db, deleteSession, exercise, gym, gymColor, historyByExercise, historyFor,
     removeSavedExercise, removeSavedSet, updateSessionDetails, type SessionDetails,
   } from '../lib/store.svelte';
   import { duration, timeLabel, tonnes } from '../lib/format';
@@ -13,6 +13,7 @@
   import { dayOf, planOf } from '../lib/logic/plans';
   import { recordText, sessionRecords } from '../lib/logic/records';
   import { setsPerMuscle } from '../lib/logic/muscles';
+  import { previousEntry, versusLast, type VersusLast } from '../lib/logic/compare';
   import { setText } from '../lib/format';
   import type { LoggedSet } from '../lib/model';
   import { navigate } from '../lib/router.svelte';
@@ -24,6 +25,20 @@
   const records = $derived(s ? sessionRecords(s, db().sessions, db().exercises, historyByExercise()) : []);
   const g = $derived(s ? gym(s.gymId) : undefined);
   const muscles = $derived(setsPerMuscle(items, exercise));
+  const workingSets = $derived(items.flatMap((i) => i.sets).filter((x) => x.type !== 'warmup').length);
+
+  /** Each exercise against the last workout that had it (same gym for gym-specific ones), keyed by position. */
+  const versus = $derived.by(() => {
+    const out = new Map<string, VersusLast>();
+    if (!s) return out;
+    s.blocks.forEach((b, bi) => b.items.forEach((it, ii) => {
+      const ex = exercise(it.exerciseId);
+      const v = ex ? versusLast(it.sets, previousEntry(historyFor(ex, s.gymId), s)) : null;
+      if (v) out.set(`${bi}-${ii}`, v);
+    }));
+    return out;
+  });
+  const upCount = $derived([...versus.values()].filter((v) => v.change === 'up').length);
 
   const badge = (set: LoggedSet, sets: LoggedSet[]) => {
     if (set.type === 'warmup') return 'W';
@@ -117,7 +132,7 @@
       {#if planOf(s.name)}<p class="muted plan">{planOf(s.name)}</p>{/if}
       <h1 class="title">{dayOf(s.name)}</h1>
       <p class="muted where">
-        <span class="gym-dot" style:background={gymColor(g)}></span>
+        <span class="gym-dot" style:--gym={gymColor(g)}></span>
         {new Date(s.startedAt).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} at {timeLabel(s.startedAt)}, {g?.name ?? 'Unknown gym'}
       </p>
       {#if editMode}
@@ -125,12 +140,25 @@
       {/if}
     </div>
 
+    {#if versus.size}
+      <p class="verdict" class:up={upCount > 0}>
+        {#if upCount}
+          Up on last time in {upCount} of {versus.size} {versus.size === 1 ? 'exercise' : 'exercises'}{records.length ? `, with ${records.length} new ${records.length === 1 ? 'record' : 'records'}` : ''}.
+        {:else}
+          {[...versus.values()].every((v) => v.change === 'same') ? 'Matched last time in every exercise.' : 'No exercise beat last time in this workout.'}
+        {/if}
+      </p>
+    {/if}
+
     <dl class="stats">
       <div><dt>Time</dt><dd class="num">{duration(s.durationMin)}</dd></div>
       <div><dt>Lifted</dt><dd class="num">{tonnes(items.reduce((t, i) => t + volume(i.sets), 0))}</dd></div>
-      <div><dt>Sets</dt><dd class="num">{items.flatMap((i) => i.sets).filter((x) => x.type !== 'warmup').length}</dd></div>
-      <div><dt>Records</dt><dd class="num" class:gold={records.length > 0}>{records.length}</dd></div>
+      <div><dt>Sets</dt><dd class="num">{workingSets}</dd></div>
+      {#if records.length}<div><dt>Records</dt><dd class="num gold">{records.length}</dd></div>{/if}
     </dl>
+    {#if workingSets === 0}
+      <p class="muted small warm-only">Warmups only: no working sets were logged, so this workout doesn’t change your targets.</p>
+    {/if}
 
     {#if [...muscles.values()].some((n) => n > 0)}
       <section class="section">
@@ -166,8 +194,14 @@
         <div class="sblock" class:ss={b.items.length > 1}>
           {#each b.items as it, ii (it.exerciseId + ii)}
             {@const ex = exercise(it.exerciseId)}
+            {@const v = versus.get(`${bi}-${ii}`)}
             <article class="ex">
-              <a class="h3 exname" href="#/exercises/{encodeURIComponent(it.exerciseId)}">{ex?.name ?? 'Deleted exercise'}</a>
+              <div class="exhead">
+                <a class="h3 exname" href="#/exercises/{encodeURIComponent(it.exerciseId)}">{ex?.name ?? 'Deleted exercise'}</a>
+                {#if v}
+                  <span class="vs small num {v.change}">{v.change === 'same' ? 'Same as last time' : `${v.text} on last time`}</span>
+                {/if}
+              </div>
               <ol class="sets">
                 {#each it.sets as set (set.id)}
                   <li class={set.type}>
@@ -218,7 +252,7 @@
 
   {#if targetItem && targetEx}
     <SetEditor bind:open={editorOpen} set={target?.set ?? null} item={targetItem} ex={targetEx} gym={g ?? currentGym()}
-      title={target ? setTitle(target.set, targetItem.sets, targetEx.name) : targetEx.name}
+      title={target ? setTitle(target.set, targetItem.sets, targetEx.name).split(' · ')[0] : 'Set'}
       ondelete={(set) => { if (target) removeSavedSet(s, target.bi, target.ii, set.id); }} />
   {/if}
 
@@ -269,7 +303,10 @@
   .plan { margin: 0 0 2px; }
   .where { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; }
   .details { margin-top: 14px; white-space: normal; text-align: center; }
-  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .verdict { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.35; color: var(--chalk-dim); text-wrap: pretty; }
+  .verdict.up { color: var(--ink-yellow); }
+  .warm-only { margin: -8px 0 0; }
+  .stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; }
   .stats div { padding: 12px; border-radius: var(--r-md); background: var(--iron-1); }
   dt { font-size: 0.9375rem; color: var(--chalk-dim); }
   dd { margin: 0; font-size: 1.5rem; font-weight: 600; white-space: nowrap; }
@@ -281,7 +318,10 @@
   .sblock { display: grid; gap: 8px; }
   .sblock.ss { padding-left: 12px; border-left: 3px solid var(--plate-blue); }
   .ex { padding: 14px 16px; border-radius: var(--r-md); background: var(--iron-1); }
-  .exname { display: block; text-decoration: none; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .exhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin-bottom: 8px; }
+  .exname { text-decoration: none; overflow-wrap: anywhere; }
+  .vs { white-space: nowrap; color: var(--chalk-faint); }
+  .vs.up { color: var(--ink-yellow); font-weight: 600; }
   .sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .sets li { display: flex; align-items: baseline; gap: 10px; font-size: 1.05rem; }
   .set-btn {
@@ -292,7 +332,7 @@
   .b { width: 22px; color: var(--chalk-dim); font-weight: 700; }
   .warmup { color: var(--chalk-faint); }
   .myo .b, .mini .b { color: var(--ink-green); }
-  .drop .b { color: var(--ink-blue); }
+  .drop .b { color: var(--chalk); }
   .ex-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .remove { color: var(--ink-red); }
   .notes { margin: 0; white-space: pre-wrap; }
@@ -301,5 +341,5 @@
   .two .input { min-width: 0; padding: 0 10px; }
   .error { margin: 0; color: var(--ink-red); }
   @media (max-width: 400px) { dd { font-size: 1.2rem; } .stats div { padding: 10px; } }
-  @media (max-width: 370px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 370px) { .stats:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

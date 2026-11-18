@@ -47,8 +47,9 @@
   });
   const maxSets = $derived(Math.max(1, ...muscleSets.map(([, n]) => n)));
 
+  const lifted = $derived(tonnes(stats.liftedKg).split(' '));
   const recent = $derived(
-    db().sessions.slice(0, 12).flatMap((s) => sessionRecords(s, db().sessions, db().exercises, historyByExercise()).map((r) => ({ r, s }))).slice(0, 8),
+    db().sessions.slice(0, 12).flatMap((s) => sessionRecords(s, db().sessions, db().exercises, historyByExercise()).map((r) => ({ r, s }))).slice(0, 5),
   );
 
   let logging = $state(false);
@@ -75,29 +76,12 @@
     <div><dt>Workouts</dt><dd class="num">{stats.total}</dd></div>
     <div><dt>This month</dt><dd class="num">{stats.thisMonth}</dd></div>
     <div><dt>Week streak</dt><dd class="num">{stats.weekStreak}</dd></div>
-    <div><dt>Lifted in total</dt><dd class="num">{tonnes(stats.liftedKg)}</dd></div>
+    <div><dt>Lifted in total</dt><dd class="num">{lifted[0]}<span class="unit">{lifted[1] === 't' ? 'tonnes' : lifted[1]}</span></dd></div>
   </dl>
-
-  <section class="surface pad stack">
-    <div class="bw">
-      <div class="spread">
-        <h2 class="h3">Body weight{#if latest}<span class="small muted when">· {dayLabel(latest.date)}</span>{/if}</h2>
-        <button class="btn sm" onclick={() => (logging = true)} aria-label="Log body weight"><Icon name="plus" size={18} /> Log</button>
-      </div>
-      <p class="reading">
-        <span class="hero num">{latest ? formatWeight(latest.weight!) : '–'}<span class="unit">kg</span></span>
-        {#if change !== null}
-          <span class="small muted"><span class="num delta">{change > 0 ? '+' : change < 0 ? '−' : '±'}{Math.abs(change).toFixed(1)} kg</span> in 4 weeks</span>
-        {/if}
-      </p>
-    </div>
-    <Chart title="Body weight" showTitle={false} points={weightPoints} legend={weightLegend} height={160}
-      empty="Log your weight to see it here." />
-  </section>
 
   {#if lifts.length}
     <section class="section">
-      <div class="spread"><h2 class="h2">Strength</h2><span class="small muted">Estimated max, 12 weeks</span></div>
+      <div class="spread"><h2 class="h2">Strength</h2><span class="small muted">Estimated 1-rep max, 12 weeks</span></div>
       <ul class="list lifts">
         {#each lifts as l (l.exercise.id)}
           <li>
@@ -118,13 +102,21 @@
   {/if}
 
   <section class="section">
-    <h2 class="h2">Measurements</h2>
-    <dl class="measures">
-      {#each measures as [k, label] (k)}
-        {@const m = latestMeasure(k)}
-        <div><dt>{label}</dt><dd class="num">{m ? `${m[k]} cm` : '–'}</dd>{#if m}<p class="small faint">{dayLabel(m.date)}</p>{/if}</div>
+    <h2 class="h2">Recent records</h2>
+    <ul class="list">
+      {#each recent as { r, s } (s.id + r.exerciseId)}
+        {@const ex = exercise(r.exerciseId)}
+        <li class="rec">
+          <Icon name="trophy" size={20} />
+          <a class="grow" href="#/exercises/{encodeURIComponent(r.exerciseId)}">
+            <span class="h3">{ex?.name}</span>
+            <span class="small muted">{recordText(r, ex)}, {dayLabel(s.startedAt)}{ex?.gymSpecific ? ` at ${gym(s.gymId)?.name}` : ''}</span>
+          </a>
+        </li>
+      {:else}
+        <li class="muted">Records appear here when you beat an estimated max.</li>
       {/each}
-    </dl>
+    </ul>
   </section>
 
   <section class="section">
@@ -141,21 +133,32 @@
   </section>
 
   <section class="section">
-    <h2 class="h2">Recent records</h2>
-    <ul class="list">
-      {#each recent as { r, s } (s.id + r.exerciseId)}
-        {@const ex = exercise(r.exerciseId)}
-        <li class="rec">
-          <Icon name="trophy" size={20} />
-          <a class="grow" href="#/exercises/{encodeURIComponent(r.exerciseId)}">
-            <span class="h3">{ex?.name}</span>
-            <span class="small muted">{recordText(r, ex)}, {dayLabel(s.startedAt)}{ex?.gymSpecific ? ` at ${gym(s.gymId)?.name}` : ''}</span>
-          </a>
-        </li>
-      {:else}
-        <li class="muted">Records appear here when you beat an estimated max.</li>
+    <h2 class="h2">Body</h2>
+  <section class="surface pad stack">
+    <div class="bw">
+      <div class="spread">
+        <h3 class="h3">Body weight{#if latest}<span class="small muted when">· {dayLabel(latest.date)}</span>{/if}</h3>
+        <button class="btn sm" onclick={() => (logging = true)} aria-label="Log body weight"><Icon name="plus" size={18} /> Log</button>
+      </div>
+      <p class="reading">
+        <span class="hero num">{latest ? formatWeight(latest.weight!) : '–'}<span class="unit">kg</span></span>
+        {#if change !== null}
+          <span class="small muted"><span class="num delta">{change > 0 ? '+' : change < 0 ? '−' : '±'}{Math.abs(change).toFixed(1)} kg</span> in 4 weeks</span>
+        {/if}
+      </p>
+    </div>
+    <Chart title="Body weight" showTitle={false} points={weightPoints} legend={weightLegend} height={160}
+      empty="Log your weight to see it here." />
+  </section>
+  <section class="stack">
+    <h3 class="h3">Measurements</h3>
+    <dl class="measures">
+      {#each measures as [k, label] (k)}
+        {@const m = latestMeasure(k)}
+        <div><dt>{label}</dt><dd class="num">{m ? `${m[k]} cm` : '–'}</dd>{#if m}<p class="small faint">{dayLabel(m.date)}</p>{/if}</div>
       {/each}
-    </ul>
+    </dl>
+  </section>
   </section>
 </section>
 

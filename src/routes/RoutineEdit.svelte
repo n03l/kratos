@@ -7,6 +7,7 @@
   import RestPicker from '../lib/components/RestPicker.svelte';
   import NumberField from '../lib/components/NumberField.svelte';
   import { cleanText } from '../lib/logic/limits';
+  import { dayOf, planOf } from '../lib/logic/plans';
   import { formatRest } from '../lib/logic/rest';
   import { buildExport } from '../lib/logic/merge';
   import { downloadJson, fileSlug } from '../lib/download';
@@ -27,13 +28,23 @@
     return (r?.blocks ?? []).map((b) => (b.items.length > 1 ? String.fromCharCode(65 + n++) : ''));
   });
 
+  /** The name is "Plan > Day" (see logic/plans.ts); an empty day keeps the old name. */
+  function rename(plan: string, day: string) {
+    if (!r) return;
+    const d = cleanText(day.replaceAll('>', ' '), 60, '');
+    const pl = cleanText(plan.replaceAll('>', ' '), 40, '');
+    if (d) r.name = cleanText(pl ? `${pl} > ${d}` : d, 60, r.name);
+  }
+
   function summary(p: PlannedExercise) {
     const s = p.scheme;
     const main = s.kind === 'straight'
       ? `${s.sets} × ${s.repsMin}–${s.repsMax}${dropsText(s)}`
       : `${s.sets} × ${seconds(s.secMin)}–${seconds(s.secMax)}`;
-    const prog = p.progression.kind === 'none' ? ''
-      : `, ${p.progression.kind === 'double' ? 'double progression' : 'linear'}${p.progression.increment ? ` +${p.progression.increment} kg` : ''}`;
+    const g = p.progression;
+    if (g.kind === 'none') return `${main}, rest ${formatRest(p.restSec)}${p.warmup === 'auto' ? ', warmups' : ''}`;
+    const inc = g.increment ? `+${g.increment} kg` : 'weight';
+    const prog = g.kind === 'double' ? `, reps then ${inc}` : `, ${inc} each time`;
     return `${main}, rest ${formatRest(p.restSec)}${p.warmup === 'auto' ? ', warmups' : ''}${prog}`;
   }
 
@@ -134,9 +145,14 @@
   <section class="page">
     <div class="stack">
       <a class="back" href="#/routines"><Icon name="back" size={20} /> Routines</a>
-      <label class="sr-only" for="rname">Routine name</label>
-      <input autocomplete="off" id="rname" class="title rname" value={r.name} maxlength="60"
-        onchange={(e) => { r.name = cleanText(e.currentTarget.value, 60, r.name); e.currentTarget.value = r.name; }} />
+      <div class="names">
+        <label class="sr-only" for="rplan">Plan</label>
+        <input autocomplete="off" id="rplan" class="rplan muted" value={planOf(r.name)} maxlength="40" placeholder="Plan (optional)"
+          onchange={(e) => { rename(e.currentTarget.value, dayOf(r!.name)); e.currentTarget.value = planOf(r!.name); }} />
+        <label class="sr-only" for="rname">Routine name</label>
+        <input autocomplete="off" id="rname" class="title rname" value={dayOf(r.name)} maxlength="60"
+          onchange={(e) => { rename(planOf(r!.name), e.currentTarget.value); e.currentTarget.value = dayOf(r!.name); }} />
+      </div>
     </div>
 
     {#if r.archived}
@@ -172,7 +188,7 @@
           <li class="join">
             <button class="join-btn small" onclick={() => link(bi)}
               aria-label="Superset {exercise(b.items[b.items.length - 1].exerciseId)?.name} with {exercise(r.blocks[bi + 1].items[0].exerciseId)?.name}">
-              <Icon name="link" size={16} /> Superset
+              <Icon name="link" size={16} /> Link as superset
             </button>
           </li>
         {/if}
@@ -336,13 +352,16 @@
 {/if}
 
 <style>
-  .rname { width: 100%; padding: 0; border: 0; background: none; }
+  .names { display: grid; }
+  .rname, .rplan { width: 100%; padding: 0; border: 0; background: none; }
+  .rplan { font-size: 1.0625rem; min-height: 32px; }
+  .rplan:focus { outline: none; box-shadow: 0 2px 0 var(--chalk-dim); }
   .rname:focus { outline: none; box-shadow: 0 2px 0 var(--chalk-dim); }
   .blocks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .join { display: flex; justify-content: center; }
   .join-btn {
-    display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border: 0;
-    border-radius: 16px; background: none; color: var(--chalk-faint);
+    display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px;
+    border: 1px dashed var(--iron-3); border-radius: 17px; background: none; color: var(--chalk-dim);
   }
   .join-btn:hover, .join-btn:focus-visible { background: var(--iron-1); color: var(--ink-blue); }
   .hint { margin: -6px 0 0; }

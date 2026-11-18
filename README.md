@@ -45,15 +45,17 @@ During a workout each exercise card shows:
 - **Plates per side** for barbell lifts, using the plates your gym has.
 - **Your sets**, each with − and + buttons for the weight and the reps, in steps that suit the equipment (the
   smallest plate pair for barbells, 2 kg for dumbbells, the stack step for machines). Tap the tick to log a set.
-- **Tap a set's number or weight** to type a value, change the set type (warmup, working, drop) or delete it. Timed
+- **Tap a set's weight or reps** to type a value, change the set type (warmup, working, drop) or delete it. Timed
   exercises set their time here too.
 
 The menu on each card adds warmup or drop sets, changes the rest,
-links exercises into a superset, and moves or removes the exercise. A finished exercise folds to one line
+links exercises into a superset, and moves or removes the exercise (with an **Undo** at the top for a few seconds).
+A finished exercise folds to one line
 ("Squat 112.5 kg × 5, 5, 4") so the next one moves up; tap it to open it again.
 
-**Finish** saves the workout with your notes. If some sets aren't ticked, it lists them and you choose: log them as
-planned, or save without them.
+**Finish** saves the workout with your notes. If some sets aren't ticked, it lists them and you choose: save
+without them (the default), or log them as planned too. The summary then says how many exercises went up on last
+time (a heavier top weight, or more reps at the same weight), and marks each one, e.g. "+2.5 kg on last time".
 
 ### Rest timer
 
@@ -104,10 +106,11 @@ Timed exercises progress 5 seconds at a time.
 ## Routines and exercises
 
 - **Routines** (More → Routines): exercises in order, with sets and reps or hold times, drop sets, warmups, rest
-  and progression. Adding an exercise opens these settings; tap it later to change them. Tap **Superset** between
-  two exercises to link them. Routines you no longer use can be archived; their workouts stay in history. A routine can
+  and progression. Adding an exercise opens these settings; tap it later to change them. Tap **Link as superset**
+  between two exercises to link them. Routines you no longer use can be archived; their workouts stay in history. A routine can
   be exported on its own to share it.
-- **Plans**: name routines "Plan > Day" (e.g. "ULUL 2026 > Upper #1") and they're grouped into a plan. Today suggests
+- **Plans**: give routines the same plan (the line above a routine's name, e.g. "ULUL 2026" for "Upper #1") and
+  they're grouped into a plan; this is stored in the name as "Plan > Day". Today suggests
   the next day of the plan you're following, even if you did a routine from outside it in between (mobility,
   rehab). Archive or restore a whole plan at once, or add a day to it. Routines imported from FitNotes are already
   named this way.

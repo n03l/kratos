@@ -28,7 +28,7 @@
       <h1 class="title">Routines</h1>
       <button class="btn sm" onclick={() => navigate(`/routines/${createRoutine()}`)}><Icon name="plus" size={18} /> New routine</button>
     </header>
-    <p class="small muted intro">Name a routine “Plan &gt; Day” to group it into a plan, like “ULUL &gt; Upper #1”. Today suggests the next day of the plan you're following.</p>
+    <p class="small muted intro">Give routines the same plan, the line above a routine’s name, to group them, like “ULUL” for “Upper #1” and “Lower #1”. Today suggests the next day of the plan you're following.</p>
   </div>
 
   {#each active as g (g.plan)}

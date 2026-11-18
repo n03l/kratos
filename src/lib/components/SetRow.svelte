@@ -47,13 +47,13 @@
 </script>
 
 <div class="row {set.type}" id="set-{set.id}" class:done={set.done} class:running={!!running}>
-  <button class="badge num" onclick={onedit} aria-label="Edit {name.toLowerCase()}">{badge}</button>
+  <span class="badge num" aria-hidden="true">{badge}</span>
   <div class="stepper">
     {#if !set.done}
       <button class="step" onclick={() => updateSet(set, 'weight', stepValue(set.weight, step, -1))} disabled={set.weight <= 0}
         aria-label="{name}: {formatWeight(step)} kg less"><Icon name="minus" size={18} /></button>
     {/if}
-    <button class="value num" class:empty={!set.weight} onclick={onedit}
+    <button class="value num" class:empty={!set.weight} class:long={formatWeight(set.weight).length > 4} onclick={onedit}
       aria-label="{name}, {set.weight ? `${bodyweight ? 'plus ' : ''}${formatWeight(set.weight)} kg` : bodyweight ? 'bodyweight' : 'no weight'}. Edit">
       {set.weight ? `${bodyweight ? '+' : ''}${formatWeight(set.weight)}` : bodyweight ? 'BW' : '–'}
     </button>
@@ -90,7 +90,7 @@
     </div>
   {/if}
   <button class="tick" aria-pressed={set.done} onclick={ondone} aria-label="{set.done ? 'Undo' : 'Log'} {name.toLowerCase()}">
-    <Icon name="check" size={20} />
+    <Icon name="check" size={22} />
   </button>
 </div>
 
@@ -99,7 +99,7 @@
     display: grid;
     grid-template-columns: var(--set-cols);
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     min-height: 52px;
     padding: 2px 6px;
     margin: 0 -6px;
@@ -108,27 +108,28 @@
   }
   .row.running { background: color-mix(in srgb, var(--plate-yellow) 10%, transparent); }
 
+  /* The set type label; the value next to it is the editor target. */
   .badge {
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     background: var(--iron-2);
     line-height: 1;
-    font-size: 0.9375rem;
+    font-size: 0.8125rem;
     font-weight: 700;
     color: var(--chalk);
   }
   .warmup .badge { background: transparent; box-shadow: inset 0 0 0 1.5px var(--iron-3); color: var(--chalk-faint); font-weight: 600; }
   .myo .badge, .mini .badge { background: color-mix(in srgb, var(--plate-green) 22%, transparent); color: var(--ink-green); }
-  .drop .badge { background: color-mix(in srgb, var(--plate-blue) 22%, transparent); color: var(--ink-blue); }
+  .drop .badge { background: transparent; box-shadow: inset 0 0 0 1.5px var(--chalk-faint); color: var(--chalk); }
   .done .badge { background: color-mix(in srgb, var(--go) 24%, transparent); box-shadow: none; color: var(--ink-green); }
 
   /* − value +, the value opens the set editor for typing, the set type and plates. */
   .stepper {
     display: grid;
-    grid-template-columns: 32px minmax(0, 1fr) 32px;
+    grid-template-columns: var(--step-w) minmax(0, 1fr) var(--step-w);
     align-items: center;
     height: 44px;
     border-radius: 10px;
@@ -144,7 +145,9 @@
     background: none;
     color: var(--chalk-dim);
   }
-  .step:active { color: var(--chalk); }
+  .step:active { color: var(--chalk); background: var(--iron-3); }
+  .step:first-child { border-radius: 10px 0 0 10px; }
+  .step:last-child { border-radius: 0 10px 10px 0; }
   .step:disabled { opacity: 0.3; }
   .value, .cell, .clock {
     display: grid;
@@ -160,13 +163,13 @@
     white-space: nowrap;
     overflow: hidden;
   }
+  .value.long { font-size: 1.0625rem; }
   .done .value { color: var(--chalk-dim); }
   .value.empty, .cell.empty { color: var(--chalk-faint); font-weight: 500; }
   .cell, .clock { height: 44px; border: 1px solid transparent; border-radius: 10px; background: var(--iron-2); }
   .done .cell { background: transparent; color: var(--chalk-dim); }
-  /* Warmups stay compact and quiet so the working sets lead. */
-  .row.warmup { min-height: 44px; }
-  .warmup .stepper, .warmup .cell, .warmup .tick, .warmup .timer { height: 36px; }
+  /* Warmups stay quiet so the working sets lead, but keep full-size targets. */
+  .row.warmup { min-height: 48px; }
   .warmup .value, .warmup .cell { font-size: 1.0rem; color: var(--chalk-dim); font-weight: 500; }
   .clock { background: var(--iron-0); border-color: var(--plate-yellow); }
   .clock.final { color: var(--ink-yellow); }
@@ -176,15 +179,16 @@
     display: grid;
     place-items: center;
     justify-self: center;
-    width: 40px;
-    height: 40px;
+    width: 46px;
+    height: 46px;
     padding: 0;
     border: 1.5px solid var(--iron-3);
     border-radius: 50%;
-    background: transparent;
-    color: var(--chalk-faint);
+    background: var(--iron-2);
+    color: var(--chalk-dim);
   }
-  .timer { border-radius: 10px; color: var(--chalk-dim); }
+  .tick:active { background: var(--iron-3); }
+  .timer { width: 44px; height: 44px; border-radius: 10px; background: transparent; }
   .timer.on { background: var(--plate-yellow); border-color: var(--plate-yellow); color: var(--iron-0); }
   .timer:disabled { opacity: 0.35; }
   .tick[aria-pressed='true'] { background: var(--go); border-color: var(--go); color: var(--on-go); }

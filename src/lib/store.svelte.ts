@@ -44,6 +44,8 @@ export const app = $state({
   setTimer: null as SetTimer | null,
   /** Result of gym detection for the workout in progress, with the gym to go back to if it switched. */
   gymNotice: null as { text: string; busy?: boolean; undoGymId?: string } | null,
+  /** The exercise just removed from the workout in progress, kept so it can be put back. */
+  removed: null as { item: SessionExercise; blockId: string; blockIndex: number; itemIndex: number; n: number } | null,
   /** Google Drive sync. `state` is null when not connected; `remote` holds Drive's copy during a conflict. */
   sync: {
     state: null as SyncState | null,
@@ -415,7 +417,7 @@ async function detectGym(sessionId: string, startGymId: string) {
     fix = await locate();
   } catch (err) {
     if (app.active?.id === sessionId) {
-      app.gymNotice = { text: `Couldn’t detect the gym. ${(err as Error).message}` };
+      app.gymNotice = { text: `Gym not detected. ${(err as Error).message}` };
     }
     return;
   }
@@ -452,6 +454,7 @@ export function startWorkout(routineId?: string) {
   app.rest = null;
   app.gymNotice = null;
   app.setTimer = null;
+  app.removed = null;
   app.active = {
     id: uid(),
     name: routine?.name ?? 'Workout',
@@ -704,9 +707,25 @@ export function unlink(blockIndex: number, itemIndex: number) {
 
 export function removeExercise(blockIndex: number, itemIndex: number) {
   const blocks = app.active?.blocks;
-  if (!blocks) return;
-  blocks[blockIndex].items.splice(itemIndex, 1);
-  if (blocks[blockIndex].items.length === 0) blocks.splice(blockIndex, 1);
+  const block = blocks?.[blockIndex];
+  if (!blocks || !block?.items[itemIndex]) return;
+  const [item] = block.items.splice(itemIndex, 1);
+  if (block.items.length === 0) blocks.splice(blockIndex, 1);
+  app.removed = { item: $state.snapshot(item), blockId: block.id, blockIndex, itemIndex, n: (app.removed?.n ?? 0) + 1 };
+}
+
+/** Put the last removed exercise back where it was: in its superset if that still exists, else as its own block. */
+export function undoRemoveExercise() {
+  const r = app.removed;
+  const blocks = app.active?.blocks;
+  app.removed = null;
+  if (!r || !blocks) return;
+  const block = blocks.find((b) => b.id === r.blockId);
+  if (block && block.items.length < LIMITS.items) {
+    block.items.splice(Math.min(r.itemIndex, block.items.length), 0, r.item);
+  } else if (blocks.length < LIMITS.blocks) {
+    blocks.splice(Math.min(r.blockIndex, blocks.length), 0, { id: uid(), items: [r.item] });
+  }
 }
 
 /**
@@ -774,6 +793,7 @@ export function finishWorkout(): { id: string } | { error: string } | null {
   app.rest = null;
   app.gymNotice = null;
   app.setTimer = null;
+  app.removed = null;
   // Finishing is a tap, so Google may open its sign-in window if the token expired.
   void saveNow().then(() => app.sync.state && syncNow(true));
   return { id: session.id };
@@ -854,6 +874,7 @@ export function deleteSession(sessionId: string) {
 }
 
 export function discardWorkout() {
+  app.removed = null;
   app.active = null;
   app.rest = null;
   app.gymNotice = null;

@@ -78,10 +78,10 @@
     </div>
     <figcaption class="small muted">
       {#if worked.length}
-        <span>Hard sets:</span>
+        <span>Working sets:</span>
         {#each worked as [m, n] (m)}<span class="num">{label(m)} {n}</span>{/each}
       {:else}
-        No hard sets logged.
+        No working sets logged.
       {/if}
     </figcaption>
   </figure>

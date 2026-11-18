@@ -56,11 +56,11 @@
 <section class="page">
   <h1 class="title">History</h1>
 
-  <div class="scroll-x" role="group" aria-label="Filter by gym">
+  <div class="gym-filter" role="group" aria-label="Filter by gym">
     <button class="chip" aria-pressed={gymFilter === null} onclick={() => (gymFilter = null)}>All gyms</button>
     {#each db().gyms as g (g.id)}
       <button class="chip" aria-pressed={gymFilter === g.id} onclick={() => (gymFilter = g.id)}>
-        <span class="gym-dot" style:background={gymColor(g)}></span>{g.name}
+        <span class="gym-dot" style:--gym={gymColor(g)}></span>{g.name}
       </button>
     {/each}
   </div>
@@ -97,7 +97,7 @@
           {@const items = s.blocks.flatMap((b) => b.items)}
           <li>
             <a class="list-link" href="#/session/{encodeURIComponent(s.id)}">
-              <span class="gym-dot" style:background={gymColor(gym(s.gymId))}></span>
+              <span class="gym-dot" style:--gym={gymColor(gym(s.gymId))}></span>
               <span class="grow">
                 <span class="spread"><span class="h3">{dayOf(s.name)}</span><span class="small muted num">{dayLabel(s.startedAt)}, {timeLabel(s.startedAt)}</span></span>
                 <span class="small muted">{planOf(s.name) ? `${planOf(s.name)} · ` : ''}{gym(s.gymId)?.name}, {duration(s.durationMin)}, {tonnes(items.reduce((t, i) => t + volume(i.sets), 0))}</span>
@@ -124,6 +124,8 @@
 </section>
 
 <style>
+  /* Few gyms: wrap so none hides off the edge. */
+  .gym-filter { display: flex; flex-wrap: wrap; gap: 8px; }
   .cal { display: grid; gap: 8px; padding: 10px 12px 14px; }
   .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
   .wd { padding-bottom: 2px; }
@@ -134,8 +136,8 @@
   /* A workout day: lifted surface plus a dot in the gym's colour. */
   .cell.on { background: var(--iron-3); color: var(--chalk); font-weight: 500; }
   .cell.on::after {
-    content: ''; position: absolute; bottom: 5px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px;
-    border-radius: 50%; background: var(--c);
+    content: ''; position: absolute; bottom: 4px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px;
+    border-radius: 50%; box-shadow: inset 0 0 0 1.75px var(--c);
   }
   .cell.today { box-shadow: inset 0 0 0 1.5px var(--chalk-dim); color: var(--chalk); }
   .grow { flex: 1; display: grid; min-width: 0; }
