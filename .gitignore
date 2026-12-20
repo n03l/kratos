@@ -8,3 +8,4 @@ dev-dist/
 *.fitnotes
 *.kratos.json
 kratos-*.json
+.pithos.toml
