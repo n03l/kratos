@@ -5,9 +5,10 @@
   import MuscleMap from '../lib/components/MuscleMap.svelte';
   import SetEditor from '../lib/components/SetEditor.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
+  import MachinePicker from '../lib/components/MachinePicker.svelte';
   import {
     addSavedExercise, addSavedSet, currentGym, db, deleteSession, exercise, gym, gymColor, historyByExercise, historyFor,
-    machineNameFor, removeSavedExercise, removeSavedSet, updateSessionDetails, type SessionDetails,
+    machineNameFor, removeSavedExercise, removeSavedSet, setSavedMachine, updateSessionDetails, type SessionDetails,
   } from '../lib/store.svelte';
   import { duration, timeLabel, tonnes } from '../lib/format';
   import { volume } from '../lib/logic/training';
@@ -86,10 +87,35 @@
     detailsOpen = true;
   }
 
-  function saveDetails() {
+  /** Exercises that would lose their machine if the workout moved to the gym chosen in the form. */
+  let moveCount = $state(0);
+  let moveOpen = $state(false);
+
+  function saveDetails(confirmed = false) {
     if (!s) return;
+    if (!confirmed && draft.gymId !== s.gymId) {
+      const n = items.filter((i) => i.machineId !== undefined).length;
+      if (n > 0) {
+        moveCount = n;
+        moveOpen = true;
+        return;
+      }
+    }
+    moveOpen = false;
     detailsError = updateSessionDetails(s, draft);
     if (!detailsError) detailsOpen = false;
+  }
+
+  // Machine of a gym-specific exercise in a saved workout.
+  let machineAt = $state<{ bi: number; ii: number } | null>(null);
+  let machineOpen = $state(false);
+  const machineItem = $derived(machineAt && s ? s.blocks[machineAt.bi]?.items[machineAt.ii] : undefined);
+  const machineEx = $derived(machineItem ? exercise(machineItem.exerciseId) : undefined);
+
+  function pickMachine(machineId: string | undefined): boolean {
+    if (s && machineAt) setSavedMachine(s, machineAt.bi, machineAt.ii, machineId);
+    machineOpen = false;
+    return true;
   }
 
   let removing = $state<{ bi: number; ii: number; name: string; sets: number } | null>(null);
@@ -222,6 +248,11 @@
               </ol>
               {#if editMode}
                 <div class="ex-actions">
+                  {#if ex?.gymSpecific}
+                    <button class="btn sm ghost" onclick={() => { machineAt = { bi, ii }; machineOpen = true; }}>
+                      <Icon name="edit" size={18} /> Machine: {machineNameFor(it.exerciseId, s.gymId, it.machineId) ?? 'Unknown'}
+                    </button>
+                  {/if}
                   {#if ex}<button class="btn sm ghost" onclick={() => addSavedSet(it)}><Icon name="plus" size={18} /> Add set</button>{/if}
                   <button class="btn sm ghost remove"
                     onclick={() => { removing = { bi, ii, name: ex?.name ?? 'this exercise', sets: it.sets.length }; removeOpen = true; }}>
@@ -280,6 +311,20 @@
       {#if detailsError}<p class="error small" role="alert">{detailsError}</p>{/if}
       <button class="btn primary block">Save details</button>
     </form>
+  </Sheet>
+
+  {#if machineItem && machineEx}
+    <Sheet bind:open={machineOpen} title="Machine" subtitle={machineEx.name}>
+      <MachinePicker ex={machineEx} gymId={s.gymId} selected={machineItem.machineId} locked={false} onpick={pickMachine} />
+    </Sheet>
+  {/if}
+
+  <Sheet bind:open={moveOpen} title="Change gym?">
+    <div class="stack">
+      <p class="muted">{moveCount} {moveCount === 1 ? 'exercise' : 'exercises'} will move to Unknown machine.</p>
+      <button class="btn danger block" onclick={() => saveDetails(true)}>Change gym</button>
+      <button class="btn ghost block" onclick={() => (moveOpen = false)}>Keep the gym</button>
+    </div>
   </Sheet>
 
   <Sheet bind:open={removeOpen} title="Remove {removing?.name ?? 'exercise'}?">
