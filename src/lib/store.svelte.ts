@@ -6,7 +6,7 @@ import type {
 import {
   dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type MachineFilter, type Suggestion,
 } from './logic/training';
-import { addWeight, barWeight, cleanWeights, ladderFor, machineOf, type Ladder } from './logic/weights';
+import { addWeight, barWeight, cleanWeights, kitFor, ladderFor, machineOf, type Ladder } from './logic/weights';
 import { defaultMachineId, learnWeights, machineUse, moveToUnknown, uniqueName } from './logic/machines';
 import { restAfter, restCues, upNext, type RestContext } from './logic/rest';
 import { formatDistance, gymAt, type Fix } from './logic/geo';
@@ -357,9 +357,16 @@ export function suggestionFor(plan: PlannedExercise | undefined, ex: Exercise, g
 // Machines and kits. A machine belongs to (exercise, gym) and only exists for gym-specific exercises.
 
 /** The machine an exercise starts on at a gym: its newest history entry's, if it still exists. */
-function defaultMachine(ex: Exercise, gymId: string): string | undefined {
+export function defaultMachine(ex: Exercise, gymId: string): string | undefined {
   return ex.gymSpecific ? defaultMachineId(historyFor(ex, gymId), setupFor(ex.id, gymId)) : undefined;
 }
+
+/** The machines set up for an exercise at a gym (read-only; empty for exercises that can't have any). */
+export const machinesFor = (exerciseId: string, gymId: string): Machine[] =>
+  exercise(exerciseId)?.gymSpecific ? setupFor(exerciseId, gymId)?.machines ?? [] : [];
+
+/** The kit an exercise uses at a gym (see `kitFor`). */
+export const kitOf = (ex: Exercise, g: Gym) => kitFor(ex, g, setupFor(ex.id, g.id));
 
 const withMachine = (machineId: string | undefined) => (machineId === undefined ? {} : { machineId });
 

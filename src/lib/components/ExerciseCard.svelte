@@ -2,12 +2,14 @@
   import type { LoggedSet, SessionExercise } from '../model';
   import { formatWeight } from '../logic/training';
   import {
-    addSet, app, barOf, db, exercise, gym, ladderOf, lastSets, linkWithNext, moveBlock, removeExercise, removeSet,
-    setItemRest, setupNote, stepFor, startSetTimer, stopSetTimer, suggestionFor, toggleDone, unlink,
+    addSet, app, barOf, db, exercise, gym, kitOf, ladderOf, lastSets, linkWithNext, machinesFor, moveBlock, removeExercise, removeSet,
+    setExerciseKit, setItemMachine, setItemRest, setupNote, stepFor, startSetTimer, stopSetTimer, suggestionFor, toggleDone, unlink,
   } from '../store.svelte';
   import { isTimed } from '../model';
   import { dropsText, seconds, setsSummary, setText } from '../format';
   import { formatRest } from '../logic/rest';
+  import { kitsFor } from '../logic/weights';
+  import MachinePicker from './MachinePicker.svelte';
   import RestPicker from './RestPicker.svelte';
   import Icon from './Icon.svelte';
   import ExerciseName from './ExerciseName.svelte';
@@ -25,7 +27,21 @@
   const bodyweight = $derived(ex.equipment === 'bodyweight');
   const gymId = $derived(app.active?.gymId ?? app.gymId);
   const g = $derived(gym(gymId)!);
-  const note = $derived(ex.gymSpecific ? setupNote(ex.id, gymId) : undefined);
+  const setupText = $derived(ex.gymSpecific ? setupNote(ex.id, gymId) : undefined);
+  const machine = $derived(ex.gymSpecific ? machinesFor(ex.id, gymId).find((m) => m.id === item.machineId) : undefined);
+  // The machine's own note wins over the setup's.
+  const note = $derived(machine?.note || setupText);
+  const kit = $derived(!ex.gymSpecific && kitsFor(ex, g).length > 1 ? kitOf(ex, g) : undefined);
+  const kitText = $derived(kit ? (kit.bar !== undefined ? `${kit.name} ${formatWeight(kit.bar)} kg` : kit.name) : '');
+  const ticked = $derived(item.sets.some((s) => s.done));
+  let pickOpen = $state(false);
+
+  function pick(id: string | undefined) {
+    if (ex.gymSpecific) {
+      if (!setItemMachine(item, id)) return;
+    } else if (id !== undefined) setExerciseKit(ex.id, gymId, id);
+    pickOpen = false;
+  }
   const previous = $derived(lastSets(ex, gymId, item.machineId) ?? []);
   const suggestion = $derived(suggestionFor(item.plan, ex, gymId, item.machineId));
   const warmups = $derived(item.sets.filter((s) => s.type === 'warmup'));
@@ -144,7 +160,19 @@
     <button class="icon-btn" onclick={() => (menuOpen = true)} aria-label="Options for {ex.name}"><Icon name="menu" /></button>
   </header>
 
-  {#if note}
+  {#if ex.gymSpecific || kit}
+    <button class="gear small" onclick={() => (pickOpen = true)}
+      aria-label={ex.gymSpecific ? `Machine for ${ex.name}: ${machine?.name ?? 'unknown'}. Change` : `Equipment for ${ex.name}: ${kitText}. Change`}>
+      {#if ex.gymSpecific}
+        <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />
+        <span class="gear-name">{machine?.name ?? 'Machine'}</span>
+      {:else}
+        <span class="gear-name">{kitText}</span>
+      {/if}
+      <Icon name="down" size={14} />
+      {#if ex.gymSpecific && note}<span class="gear-note muted">· {note}</span>{/if}
+    </button>
+  {:else if note}
     <p class="note small"><Icon name="pin" size={16} /><span>{note}</span></p>
   {/if}
 
@@ -217,6 +245,10 @@
   </div>
 </Sheet>
 
+<Sheet bind:open={pickOpen} title={ex.gymSpecific ? 'Machine' : 'Equipment'} subtitle={ex.name}>
+  <MachinePicker {ex} {gymId} selected={ex.gymSpecific ? item.machineId : kit?.id} locked={ex.gymSpecific && ticked} onpick={pick} />
+</Sheet>
+
 <Sheet bind:open={restOpen} title="Rest timer">
   <form class="stack rest-form" onsubmit={(e) => { e.preventDefault(); saveRest(); }}>
     <p class="muted small">{ex.name}{inSuperset ? '. The superset’s own rest applies after each round.' : ''}</p>
@@ -283,6 +315,13 @@
   .rest-form { gap: 20px; }
   .note { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--chalk-dim); }
   .note :global(svg) { flex: none; margin-top: 1px; color: var(--chalk-faint); }
+  .gear {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; width: 100%; min-height: 44px; padding: 4px 8px;
+    border: 0; border-radius: var(--r-sm); background: var(--iron-2); color: var(--chalk-dim); text-align: left;
+  }
+  .gear :global(svg) { flex: none; color: var(--chalk-faint); }
+  .gear-name { color: var(--chalk); font-weight: 600; }
+  .gear-note { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
   .suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; }
   .target { font-size: 1rem; font-weight: 600; color: var(--ink-yellow); }
   .sets { display: grid; gap: 2px; }
