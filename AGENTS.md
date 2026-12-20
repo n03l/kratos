@@ -156,10 +156,19 @@ needed.
 
 ## Exercise names
 
-`Movement (variant, variant)` in sentence case: the movement people search for first (Curl, Row, Squat, Bench
-press, Lateral raise, Pushdown, Leg curl), then the equipment, then position or grip, all lowercase except proper
-names (Romanian, Pallof, TRX, EZ-bar). No "machine" suffix on the movement and no plurals:
-`Curl (dumbbell, incline)`, `Leg curl (seated)`, `Pull-up (neutral grip)`.
+`Movement (variant, variant)` in sentence case: the movement people search for first (Bicep curl, Leg curl, Row,
+Squat, Bench press, Overhead press, Lat pulldown, Lateral raise, Rear delt fly, Pushdown, Triceps extension), then
+the equipment, then position or grip, all lowercase except proper names (Romanian, Pallof, TRX, EZ-bar, Hammer
+Strength). No "machine" suffix on the movement and no plurals: `Bicep curl (dumbbell, incline)`,
+`Leg curl (seated)`, `Pull-up (neutral grip)`, `Chest press (machine)`.
+
+- Name the movement fully, so one movement has one first word: a curl is `Bicep curl` or `Leg curl` (a bare
+  `Curl` is a bicep curl), a press overhead is `Overhead press`, not `Press (…, overhead)`; other curls keep
+  their own movement (`Wrist curl`, `Nordic curl`).
+- Put the equipment in the brackets whenever the movement can be done with more than one (`Hip thrust (barbell)`,
+  `Lunge (dumbbell, reverse)`); hyphenate compound variants (`single-arm`, `single-leg`, `walk-out`).
+- One exercise per movement and equipment: merge duplicates (move workouts, routines and setups to the kept id)
+  instead of keeping two names.
 
 The built-in library lives in `src/lib/repo/library.json`, the single source for both the app (`starter.ts`)
 and `tools/fitnotes_to_kratos.py`. Each entry lists the FitNotes names it replaces. Keep ids stable; renaming is
