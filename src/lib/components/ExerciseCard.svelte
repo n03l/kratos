@@ -2,7 +2,7 @@
   import type { LoggedSet, SessionExercise } from '../model';
   import { formatWeight } from '../logic/training';
   import {
-    addSet, app, barOf, db, exercise, gym, lastSets, linkWithNext, moveBlock, removeExercise, removeSet,
+    addSet, app, barOf, db, exercise, gym, ladderOf, lastSets, linkWithNext, moveBlock, removeExercise, removeSet,
     setItemRest, setupNote, stepFor, startSetTimer, stopSetTimer, suggestionFor, toggleDone, unlink,
   } from '../store.svelte';
   import { isTimed } from '../model';
@@ -26,7 +26,7 @@
   const g = $derived(gym(gymId)!);
   const note = $derived(ex.gymSpecific ? setupNote(ex.id, gymId) : undefined);
   const previous = $derived(lastSets(ex, gymId) ?? []);
-  const suggestion = $derived(suggestionFor(item.plan, ex, gymId));
+  const suggestion = $derived(suggestionFor(item.plan, ex, gymId, item.machineId));
   const warmups = $derived(item.sets.filter((s) => s.type === 'warmup'));
   const warmupsDone = $derived(warmups.length > 0 && warmups.every((s) => s.done));
   const plateWeight = $derived(
@@ -176,7 +176,7 @@
     {#each item.sets as set (set.id)}
       {#if set.type !== 'warmup' || !warmupsDone || showWarmups}
         {@const d = describe(set)}
-        <SetRow {set} badge={d.badge} step={stepFor(ex, g)} {timed} {bodyweight}
+        <SetRow {set} badge={d.badge} ladder={ladderOf(ex, g, item.machineId)} fallbackStep={stepFor(ex, g)} {timed} {bodyweight}
           ontimer={() => (app.setTimer?.setId === set.id ? stopSetTimer(blockIndex, itemIndex, set) : startSetTimer(set))}
           ondone={() => toggleDone(blockIndex, itemIndex, set)}
           onedit={() => edit(set)} />

@@ -2,7 +2,7 @@ import type {
   Exercise, Gym, LoggedSet, PlannedExercise, Session, SessionExercise,
 } from '../model';
 import { newestFirst } from '../repo/validate';
-import { MAX_KG, incrementFor } from './weights';
+import { MAX_KG, incrementFor, snapWeight, stepWeight, type Ladder } from './weights';
 
 export { MAX_KG, incrementFor } from './weights';
 
@@ -27,11 +27,18 @@ export function stepValue(value: number, step: number, dir: 1 | -1): number {
   return Math.max(0, Math.round(k * step * 100) / 100);
 }
 
-/** Weight for a drop set: `pct` percent lighter on the step grid, and always lighter than `from` (never below 0). */
-export function dropWeight(from: number, pct: number, step: number): number {
+/** The ladder value closest to `value` (a tie goes up), so 64 on a 2.5 grid is 65 rather than 62.5. */
+function nearest(value: number, ladder: Ladder): number {
+  const lo = snapWeight(value, ladder, 'down');
+  const hi = snapWeight(value, ladder, 'up');
+  return value - lo < hi - value ? lo : hi;
+}
+
+/** Weight for a drop set: `pct` percent lighter on the ladder, and always lighter than `from` (never below 0). */
+export function dropWeight(from: number, pct: number, ladder: Ladder): number {
   if (from <= 0) return 0;
-  const w = roundTo(from * (1 - pct / 100), step);
-  return Math.max(0, Math.round((w < from ? w : from - Math.max(step, 0.5)) * 100) / 100);
+  const w = nearest(from * (1 - pct / 100), ladder);
+  return w < from ? w : snapWeight(from, ladder, 'below');
 }
 
 export interface WarmupStep {
@@ -40,7 +47,7 @@ export interface WarmupStep {
 }
 
 /** Ramp-up sets towards the first working weight; `bar` is the weight of the bar barbell lifts start from. */
-export function warmupSets(ex: Exercise, gym: Gym, working: number, step = incrementFor(ex, gym), bar = 20): WarmupStep[] {
+export function warmupSets(ex: Exercise, working: number, ladder: Ladder, bar: number): WarmupStep[] {
   if (working <= 0 || ex.equipment === 'bodyweight' || ex.measure === 'time') return [];
   const ramp: [number, number][] =
     ex.equipment === 'barbell'
@@ -48,10 +55,15 @@ export function warmupSets(ex: Exercise, gym: Gym, working: number, step = incre
       : [[0.5, 10], [0.75, 5]];
   const out: WarmupStep[] = [];
   if (ex.equipment === 'barbell' && working > bar * 1.5) out.push({ weight: bar, reps: 10 });
+  // Lightest weight worth a warmup: the bar, the lowest value on the ladder, or one step.
+  const floor = ex.equipment === 'barbell' ? bar
+    : ladder.kind === 'list' ? (ladder.weights[0] ?? 0)
+    : ladder.from > 0 ? ladder.from : ladder.step;
   for (const [pct, reps] of ramp) {
-    const w = roundTo(working * pct, step);
+    // A ladder that starts at the bar would round a too-light share up to it.
+    if (working * pct < floor - 1e-9 && ex.equipment === 'barbell') continue;
+    const w = nearest(working * pct, ladder);
     const last = out.at(-1)?.weight ?? 0;
-    const floor = ex.equipment === 'barbell' ? bar : step;
     if (w >= working || w <= last || w < floor) continue;
     out.push({ weight: w, reps });
   }
@@ -142,7 +154,7 @@ export const amount = (s: LoggedSet) => (s.durationSec !== undefined && s.reps =
  * Linear: add weight whenever every set reached the bottom of the range.
  */
 export function suggestNext(
-  plan: PlannedExercise, last: LoggedSet[] | undefined, increment: number,
+  plan: PlannedExercise, last: LoggedSet[] | undefined, ladder: Ladder, fallbackStep: number,
 ): Suggestion | null {
   const scheme = plan.scheme;
   const timed = scheme.kind === 'timed';
@@ -158,8 +170,11 @@ export function suggestNext(
   const top = Math.max(...main.map((s) => s.weight));
   const atTop = main.filter((s) => s.weight === top);
   const lowest = Math.min(...atTop.map(amount));
-  const inc = plan.progression.kind === 'none' ? 0 : plan.progression.increment || increment;
-  const up = Math.min(MAX_KG, top + inc);
+  const inc = plan.progression.kind === 'none' ? 0 : plan.progression.increment;
+  // An explicit increment lands on the next loadable weight; none means one step up the ladder.
+  let up = inc > 0 ? snapWeight(top + inc, ladder, 'up') : stepWeight(top, ladder, 1, fallbackStep);
+  if (up <= top) up = stepWeight(top, ladder, 1, fallbackStep);
+  up = Math.min(MAX_KG, up);
 
   switch (plan.progression.kind) {
     case 'double':

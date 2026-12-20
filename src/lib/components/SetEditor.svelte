@@ -3,7 +3,8 @@
   import { isTimed } from '../model';
   import { formatWeight, stepValue } from '../logic/training';
   import { clock, parseSeconds, setText } from '../format';
-  import { barOf, setSetType, stepFor, updateSet } from '../store.svelte';
+  import { barOf, ladderOf, setSetType, stepFor, updateSet } from '../store.svelte';
+  import { stepWeight } from '../logic/weights';
   import Icon from './Icon.svelte';
   import PlateStrip from './PlateStrip.svelte';
   import Sheet from './Sheet.svelte';
@@ -25,7 +26,8 @@
 
   const timed = $derived(isTimed(ex));
   const bodyweight = $derived(ex.equipment === 'bodyweight');
-  const step = $derived(stepFor(ex, gym));
+  const ladder = $derived(ladderOf(ex, gym, item.machineId));
+  const fallbackStep = $derived(stepFor(ex, gym));
   const mmss = (sec: number) => clock(sec * 1000);
 
   /** Empty means no target: the set timer then runs as a stopwatch. */
@@ -51,15 +53,16 @@
       {#if previous}<p class="muted last">Last time <span class="num">{setText(previous, ex)}</span></p>{/if}
 
       <div class="stepper">
-        <span class="lbl" id="w-lbl">{bodyweight || timed ? 'Added weight' : 'Weight'} <span class="faint">kg, steps of {formatWeight(step)}</span></span>
+        <span class="lbl" id="w-lbl">{bodyweight || timed ? 'Added weight' : 'Weight'} <span class="faint">kg</span></span>
         <div class="ctl">
-          <button class="step" onclick={() => updateSet(s, 'weight', stepValue(s.weight, step, -1))} disabled={s.weight <= 0}
-            aria-label="{formatWeight(step)} kg less"><Icon name="minus" /></button>
+          <button class="step" onclick={() => updateSet(s, 'weight', Math.min(s.weight, stepWeight(s.weight, ladder, -1, fallbackStep)))}
+            disabled={s.weight <= 0 || stepWeight(s.weight, ladder, -1, fallbackStep) >= s.weight}
+            aria-label="{formatWeight(Math.min(s.weight, stepWeight(s.weight, ladder, -1, fallbackStep)))} kg"><Icon name="minus" /></button>
           <input autocomplete="off" class="num" enterkeyhint="done" onkeydown={doneOnEnter} type="number" inputmode="decimal" step="any" min="0" aria-labelledby="w-lbl"
             placeholder={bodyweight ? 'BW' : '0'} value={s.weight || ''}
             oninput={(e) => updateSet(s, 'weight', e.currentTarget.value === '' ? 0 : e.currentTarget.valueAsNumber)} />
-          <button class="step" onclick={() => updateSet(s, 'weight', stepValue(s.weight, step, 1))}
-            aria-label="{formatWeight(step)} kg more"><Icon name="plus" /></button>
+          <button class="step" onclick={() => updateSet(s, 'weight', stepWeight(s.weight, ladder, 1, fallbackStep))}
+            aria-label="{formatWeight(stepWeight(s.weight, ladder, 1, fallbackStep))} kg"><Icon name="plus" /></button>
         </div>
       </div>
 

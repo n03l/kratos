@@ -6,7 +6,7 @@ import type {
 import {
   dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type Suggestion,
 } from './logic/training';
-import { barWeight, cleanWeights } from './logic/weights';
+import { barWeight, cleanWeights, ladderFor, type Ladder } from './logic/weights';
 import { restAfter, restCues, upNext, type RestContext } from './logic/rest';
 import { formatDistance, gymAt, type Fix } from './logic/geo';
 import { deleteExercise } from './logic/library';
@@ -314,6 +314,10 @@ export function setSetupIncrement(exerciseId: string, gymId: string, increment: 
 /** Smallest weight jump for an exercise at a gym, including the machine's own step. */
 export const stepFor = (ex: Exercise, g: Gym) => incrementFor(ex, g, setupFor(ex.id, g.id));
 
+/** The weights an exercise can be loaded with at a gym: the machine's stack, the bar plus plates, or a kit's list. */
+export const ladderOf = (ex: Exercise, g: Gym, machineId?: string): Ladder =>
+  ladderFor(ex, g, setupFor(ex.id, g.id), machineId);
+
 /** Weight of the bar an exercise is loaded on at a gym (for the plate strip and warm-ups). */
 export const barOf = (ex: Exercise, g: Gym) => barWeight(ex, g, setupFor(ex.id, g.id));
 
@@ -333,11 +337,11 @@ export function lastSets(ex: Exercise, gymId: string): LoggedSet[] | undefined {
   return historyFor(ex, gymId).find((h) => h.entry.sets.some((x) => x.done && x.type !== 'warmup'))?.entry.sets;
 }
 
-export function suggestionFor(plan: PlannedExercise | undefined, ex: Exercise, gymId: string): Suggestion | null {
+export function suggestionFor(plan: PlannedExercise | undefined, ex: Exercise, gymId: string, machineId?: string): Suggestion | null {
   if (!plan) return null;
   const g = gym(gymId);
   if (!g) return null;
-  return suggestNext(plan, lastSets(ex, gymId), stepFor(ex, g));
+  return suggestNext(plan, lastSets(ex, gymId), ladderOf(ex, g, machineId), stepFor(ex, g));
 }
 
 const blankSet = (type: SetType, weight = 0, reps = 0): LoggedSet => ({ id: uid(), type, weight, reps, done: false });
@@ -359,9 +363,10 @@ export function defaultPlan(ex: Exercise, g: Gym): PlannedExercise {
   };
 }
 
-function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym): LoggedSet[] {
+function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym, machineId?: string): LoggedSet[] {
+  const ladder = ladderOf(ex, g, machineId);
   const last = lastSets(ex, g.id);
-  const s = suggestNext(plan, last, stepFor(ex, g));
+  const s = suggestNext(plan, last, ladder, stepFor(ex, g));
   const scheme = plan.scheme;
   const weight = s?.weight ?? 0;
   if (scheme.kind === 'timed') {
@@ -371,14 +376,14 @@ function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym): LoggedSet[] {
   const reps = s?.reps ?? scheme.repsMin;
   const sets: LoggedSet[] = [];
   if (plan.warmup === 'auto') {
-    for (const w of warmupSets(ex, g, weight, stepFor(ex, g), barOf(ex, g))) sets.push(blankSet('warmup', w.weight, w.reps));
+    for (const w of warmupSets(ex, weight, ladder, barOf(ex, g))) sets.push(blankSet('warmup', w.weight, w.reps));
   }
   for (let i = 0; i < scheme.sets; i++) sets.push(blankSet('working', weight, reps));
   // Drops get lighter from today's weight; reps start from last time's drops.
   const lastDrops = last?.filter((x) => x.type === 'drop') ?? [];
   let w = weight;
   for (let i = 0; i < (scheme.drops ?? 0); i++) {
-    w = dropWeight(w, scheme.dropPct ?? DEFAULT_DROP_PCT, stepFor(ex, g));
+    w = dropWeight(w, scheme.dropPct ?? DEFAULT_DROP_PCT, ladder);
     sets.push(blankSet('drop', w, lastDrops[i]?.reps ?? reps));
   }
   return sets;
@@ -513,7 +518,7 @@ function dropFrom(item: SessionExercise, from: number): number {
   const g = gym(app.active?.gymId ?? app.gymId);
   const scheme = item.plan?.scheme;
   const pct = scheme?.kind === 'straight' ? (scheme.dropPct ?? DEFAULT_DROP_PCT) : DEFAULT_DROP_PCT;
-  return dropWeight(from, pct, ex && g ? stepFor(ex, g) : 2.5);
+  return dropWeight(from, pct, ex && g ? ladderOf(ex, g, item.machineId) : { kind: 'grid', from: 0, step: 2.5 });
 }
 
 /**
@@ -745,7 +750,7 @@ export function switchGym(gymId: string) {
   s.gymId = gymId;
   for (const item of s.blocks.flatMap((b) => b.items)) {
     const ex = exercise(item.exerciseId);
-    if (ex?.gymSpecific && item.plan && !item.sets.some((x) => x.done)) item.sets = plannedSets(item.plan, ex, g);
+    if (ex?.gymSpecific && item.plan && !item.sets.some((x) => x.done)) item.sets = plannedSets(item.plan, ex, g, item.machineId);
   }
 }
 
