@@ -36,6 +36,11 @@
     else updateSet(s, 'durationSec', sec);
   }
 
+  /** The keyboard's Done key closes it, so the rest of the sheet shows again. */
+  function doneOnEnter(e: KeyboardEvent) {
+    if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+  }
+
   const types: [SetType, string][] = [['warmup', 'Warmup'], ['working', 'Working'], ['drop', 'Drop']];
 </script>
 
@@ -50,7 +55,7 @@
         <div class="ctl">
           <button class="step" onclick={() => updateSet(s, 'weight', stepValue(s.weight, step, -1))} disabled={s.weight <= 0}
             aria-label="{formatWeight(step)} kg less"><Icon name="minus" /></button>
-          <input autocomplete="off" class="num" type="number" inputmode="decimal" step="any" min="0" aria-labelledby="w-lbl"
+          <input autocomplete="off" class="num" enterkeyhint="done" onkeydown={doneOnEnter} type="number" inputmode="decimal" step="any" min="0" aria-labelledby="w-lbl"
             placeholder={bodyweight ? 'BW' : '0'} value={s.weight || ''}
             oninput={(e) => updateSet(s, 'weight', e.currentTarget.value === '' ? 0 : e.currentTarget.valueAsNumber)} />
           <button class="step" onclick={() => updateSet(s, 'weight', stepValue(s.weight, step, 1))}
@@ -64,7 +69,7 @@
           <div class="ctl">
             <button class="step" onclick={() => updateSet(s, 'durationSec', stepValue(s.durationSec ?? 0, 5, -1))}
               disabled={!s.durationSec} aria-label="5 seconds less"><Icon name="minus" /></button>
-            <input autocomplete="off" class="num" type="text" inputmode="numeric" placeholder="0:00" aria-labelledby="t-lbl"
+            <input autocomplete="off" class="num" enterkeyhint="done" onkeydown={doneOnEnter} type="text" inputmode="numeric" placeholder="0:00" aria-labelledby="t-lbl"
               value={s.durationSec ? mmss(s.durationSec) : ''} onchange={(e) => updateTime(s, e.currentTarget)} />
             <button class="step" onclick={() => updateSet(s, 'durationSec', stepValue(s.durationSec ?? 0, 5, 1))}
               aria-label="5 seconds more"><Icon name="plus" /></button>
@@ -76,12 +81,20 @@
           <div class="ctl">
             <button class="step" onclick={() => updateSet(s, 'reps', stepValue(s.reps, 1, -1))} disabled={s.reps <= 0}
               aria-label="One rep less"><Icon name="minus" /></button>
-            <input autocomplete="off" class="num" type="number" inputmode="numeric" min="0" aria-labelledby="r-lbl" value={s.reps}
+            <input autocomplete="off" class="num" enterkeyhint="done" onkeydown={doneOnEnter} type="number" inputmode="numeric" min="0" aria-labelledby="r-lbl" value={s.reps}
               oninput={(e) => updateSet(s, 'reps', e.currentTarget.value === '' ? 0 : e.currentTarget.valueAsNumber)} />
             <button class="step" onclick={() => updateSet(s, 'reps', stepValue(s.reps, 1, 1))}
               aria-label="One rep more"><Icon name="plus" /></button>
           </div>
         </div>
+      {/if}
+
+      {#if onlog}
+        <button class="btn block" class:go={!s.done} onclick={() => onlog(s)}>
+          <Icon name="check" /> {s.done ? 'Unlog set' : 'Log set'}
+        </button>
+      {:else}
+        <button class="btn primary block" onclick={() => (open = false)}>Done</button>
       {/if}
 
       {#if ex.equipment === 'barbell' && s.weight > 0}
@@ -96,13 +109,6 @@
         </div>
       {/if}
 
-      {#if onlog}
-        <button class="btn block" class:go={!s.done} onclick={() => onlog(s)}>
-          <Icon name="check" /> {s.done ? 'Unlog set' : 'Log set'}
-        </button>
-      {:else}
-        <button class="btn primary block" onclick={() => (open = false)}>Done</button>
-      {/if}
       <button class="btn danger block" onclick={() => { ondelete(s); open = false; }}>
         <Icon name="trash" /> Delete set
       </button>
@@ -111,7 +117,7 @@
 </Sheet>
 
 <style>
-  .editor { display: grid; gap: 18px; }
+  .editor { display: grid; gap: 12px; }
   .last { margin: 0; }
   .stepper { display: grid; gap: 8px; }
   .lbl { font-weight: 600; }

@@ -62,8 +62,8 @@ time (a heavier top weight, or more reps at the same weight), and marks each one
 Logging a set starts the rest full screen, with the next exercise and its target above the countdown. Tap the
 next set to change its weight or reps while you rest. Use −15 s and +15 s to adjust the rest, close it to keep a
 small bar at the bottom, or skip it. Later rests open the same way until you open the bar again. A line at the
-bottom shows how far you are through the workout. When an exercise is finished, or
-you dismiss the rest, the page scrolls to the next set.
+bottom shows how far you are through the workout. When the rest runs out, the timer closes by itself and takes
+you back to the workout. When an exercise is finished, or the rest ends, the page scrolls to the next set.
 
 - The rest comes from the exercise in this workout or routine, else the exercise's default, else the app default
   (**More → Default rest**). Warmups rest at most 60 s.

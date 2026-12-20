@@ -4,6 +4,7 @@
   import { setText } from '../format';
   import type { LoggedSet } from '../model';
   import { buzz } from '../sound';
+  import { navigate, route } from '../router.svelte';
   import Icon from './Icon.svelte';
   import SetEditor from './SetEditor.svelte';
 
@@ -68,6 +69,21 @@
     if (ten) buzz([80, 80, 80]);
     else if (left >= 1 && left <= 3) buzz(60);
     else if (left === 0) buzz([250, 120, 250]);
+  });
+
+  // A rest seen running out closes itself and goes back to the workout, after the end cue has played
+  // (clearing the rest cancels cues still sounding). Not while the next set is being edited, nor for a rest
+  // restored after it ended (never seen running; ±15 s change this same object).
+  let running: object | null = null;
+  $effect(() => {
+    const r = app.rest;
+    if (r && left > 0) running = r;
+    if (!r || !over || editorOpen || running !== r) return;
+    const t = setTimeout(() => {
+      skipRest();
+      if (route.path !== '/workout') navigate('/workout');
+    }, 1500);
+    return () => clearTimeout(t);
   });
 
   $effect(() => {

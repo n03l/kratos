@@ -103,7 +103,8 @@ never by hand, so "BW +10 kg × 6" and "45 s" stay consistent.
   then the app default; warmups at most 60 s; before an unlogged drop
   set, the scheme's `dropRestSec` (0 = no timer, and `upNext` takes the drop at once); supersets use
   `transitionSec` between exercises and `roundRestSec` after the round. `upNext` picks the set shown in the timer
-  and scrolled to; `restCues` lists the beeps.
+  and scrolled to; `restCues` lists the beeps. A rest seen reaching zero closes itself 1.5 s later (after the end
+  cue) and returns to `/workout` (`RestBar.svelte`), unless the next set's editor is open.
 - The store schedules the cues (`scheduleCountdown`) whenever the rest or set timer changes. `sound.ts` plays them
   on the `AudioContext` clock, scheduled ahead, because background tabs throttle JS timers and a silent output
   sleeps (the first beep used to arrive late). A near-silent 40 Hz tone keeps the output awake while a countdown
