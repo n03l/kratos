@@ -28,6 +28,7 @@
   const bodyweight = $derived(ex.equipment === 'bodyweight');
   const ladder = $derived(ladderOf(ex, gym, item.machineId));
   const fallbackStep = $derived(stepFor(ex, gym));
+  const bar = $derived(barOf(ex, gym));
   const mmss = (sec: number) => clock(sec * 1000);
 
   /** Empty means no target: the set timer then runs as a stopwatch. */
@@ -100,8 +101,8 @@
         <button class="btn primary block" onclick={() => (open = false)}>Done</button>
       {/if}
 
-      {#if ex.equipment === 'barbell' && s.weight > 0}
-        <PlateStrip weight={s.weight} {gym} bar={barOf(ex, gym)} />
+      {#if ex.equipment === 'barbell' && s.weight > 0 && bar !== undefined}
+        <PlateStrip weight={s.weight} {gym} {bar} />
       {/if}
 
       {#if s.type !== 'myo' && s.type !== 'mini'}

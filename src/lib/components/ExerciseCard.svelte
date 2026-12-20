@@ -6,7 +6,7 @@
     setExerciseKit, setItemMachine, setItemRest, setupNote, stepFor, startSetTimer, stopSetTimer, suggestionFor, toggleDone, unlink,
   } from '../store.svelte';
   import { isTimed } from '../model';
-  import { dropsText, seconds, setsSummary, setText } from '../format';
+  import { dropsText, kitLabel, seconds, setsSummary, setText } from '../format';
   import { formatRest } from '../logic/rest';
   import { kitsFor } from '../logic/weights';
   import MachinePicker from './MachinePicker.svelte';
@@ -31,13 +31,21 @@
   const machine = $derived(ex.gymSpecific ? machinesFor(ex.id, gymId).find((m) => m.id === item.machineId) : undefined);
   // The machine's own note wins over the setup's.
   const note = $derived(machine?.note || setupText);
-  const kit = $derived(!ex.gymSpecific && kitsFor(ex, g).length > 1 ? kitOf(ex, g) : undefined);
-  const kitText = $derived(kit ? (kit.bar !== undefined ? `${kit.name} ${formatWeight(kit.bar)} kg` : kit.name) : '');
+  // Bars and weight sets go with the equipment, gym-specific or not; kits are never machines or cables.
+  const kit = $derived(kitsFor(ex, g).length > 1 ? kitOf(ex, g) : undefined);
+  const kitText = $derived(kit ? kitLabel(kit) : '');
+  const bar = $derived(barOf(ex, g));
   const ticked = $derived(item.sets.some((s) => s.done));
   let pickOpen = $state(false);
+  let pickKind = $state<'machine' | 'kit'>('machine');
+
+  function openPick(kind: 'machine' | 'kit') {
+    pickKind = kind;
+    pickOpen = true;
+  }
 
   function pick(id: string | undefined): boolean {
-    if (ex.gymSpecific) {
+    if (pickKind === 'machine') {
       if (!setItemMachine(item, id)) return false;
     } else if (id !== undefined) setExerciseKit(ex.id, gymId, id);
     pickOpen = false;
@@ -161,18 +169,23 @@
     <button class="icon-btn" onclick={() => (menuOpen = true)} aria-label="Options for {ex.name}"><Icon name="menu" /></button>
   </header>
 
-  {#if ex.gymSpecific || kit}
-    <button class="gear small" onclick={() => (pickOpen = true)}
-      aria-label={ex.gymSpecific ? `Machine for ${ex.name}: ${machine?.name ?? 'unknown'}. Change` : `Equipment for ${ex.name}: ${kitText}. Change`}>
+  {#if ex.gymSpecific}
+    <button class="gear small" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: ${machine?.name ?? 'unknown'}. Change`}>
       <span class="gear-top">
-        {#if ex.gymSpecific}<Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />{/if}
-        <span class="gear-name">{ex.gymSpecific ? machine?.name ?? 'Machine' : kitText}</span>
+        <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />
+        <span class="gear-name">{machine?.name ?? 'Machine'}</span>
         <Icon name="chevronDown" size={16} />
       </span>
-      {#if ex.gymSpecific && note}<span class="gear-note muted">{note}</span>{/if}
+      {#if note}<span class="gear-note muted">{note}</span>{/if}
     </button>
-  {:else if note}
-    <p class="note small"><Icon name="pin" size={16} /><span>{note}</span></p>
+  {/if}
+  {#if kit}
+    <button class="gear small" onclick={() => openPick('kit')} aria-label={`Equipment for ${ex.name}: ${kitText}. Change`}>
+      <span class="gear-top">
+        <span class="gear-name">{kitText}</span>
+        <Icon name="chevronDown" size={16} />
+      </span>
+    </button>
   {/if}
 
   {#if suggestion}
@@ -186,8 +199,8 @@
     <p class="last small muted"><span class="faint">Last time</span> <span class="num">{lastText}</span></p>
   {/if}
 
-  {#if ex.equipment === 'barbell' && plateWeight > 0}
-    <PlateStrip weight={plateWeight} gym={g} bar={barOf(ex, g)} />
+  {#if ex.equipment === 'barbell' && plateWeight > 0 && bar !== undefined}
+    <PlateStrip weight={plateWeight} gym={g} {bar} />
   {/if}
 
   <div class="sets">
@@ -244,8 +257,9 @@
   </div>
 </Sheet>
 
-<Sheet bind:open={pickOpen} title={ex.gymSpecific ? 'Machine' : 'Equipment'} subtitle={ex.name}>
-  <MachinePicker {ex} {gymId} selected={ex.gymSpecific ? item.machineId : kit?.id} locked={ex.gymSpecific && ticked} onpick={pick} />
+<Sheet bind:open={pickOpen} title={pickKind === 'machine' ? 'Machine' : 'Equipment'} subtitle={ex.name}>
+  <MachinePicker {ex} {gymId} kind={pickKind} selected={pickKind === 'machine' ? item.machineId : kit?.id}
+    locked={pickKind === 'machine' && ticked} onpick={pick} />
 </Sheet>
 
 <Sheet bind:open={restOpen} title="Rest timer">
@@ -312,8 +326,6 @@
   .rest :global(svg) { color: var(--chalk-faint); }
   .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .rest-form { gap: 20px; }
-  .note { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--chalk-dim); }
-  .note :global(svg) { flex: none; margin-top: 1px; color: var(--chalk-faint); }
   .gear {
     display: grid; align-content: center; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px;
     border: 0; border-radius: var(--r-sm); background: var(--iron-2); color: var(--chalk-dim); text-align: left;

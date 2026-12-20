@@ -135,8 +135,8 @@ Timed exercises progress 5 seconds at a time.
 - One exercise can have several **machines** at a gym (Cable 1, Cable 2). The same kg is a different load on
   each, so each machine has its own history, targets, records and charts, and a switch never shows up as a fake
   record. Set them up on the exercise page under **Setup**: name, note and the weights the machine offers (add
-  them yourself, as a range, or **Fill from history**). Weights you log that the list lacks are added for you.
-  Workouts from before you added machines stay under **Unknown**. History, Charts and Records can be filtered by
+  them yourself, as a range, or **Fill from history**). Weights you log that the list lacks are added when you
+  tick a set in a workout. Workouts from before you added machines stay under **Unknown**. History, Charts and Records can be filtered by
   machine. If you change gym in a workout, exercises you haven't started take the new gym's usual machine;
   exercises with sets logged go to Unknown (Kratos asks first).
 - Give a gym a location (More → gym → Location) and Kratos switches to the gym you're at when a workout starts,

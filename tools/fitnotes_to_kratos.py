@@ -31,8 +31,8 @@ from datetime import datetime
 from pathlib import Path
 
 KRATOS_VERSION = 7
-# Default routine progression per equipment; 0 means the machine's or cable's own step at each gym.
-INCREMENTS = {"dumbbell": 2, "machine": 0, "cable": 0}
+# Default routine progression per equipment; 0 means the equipment's, machine's or cable's own step at each gym.
+INCREMENTS = {"dumbbell": 0, "machine": 0, "cable": 0}
 LIBRARY = Path(__file__).resolve().parent.parent / "src" / "lib" / "repo" / "library.json"
 
 # FitNotes exercise types: 0 weight and reps, 7 reps only, 3/5/9 timed (with or without weight).

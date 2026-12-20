@@ -87,7 +87,7 @@ The client id is public, not a secret. Builds without it hide Drive sync.
 Exercises with `measure: 'time'` log `durationSec` with `reps` 0, use `TimedScheme` (secMin/secMax) and progress
 5 s at a time (`suggestNext`). Drop sets (`type: 'drop'`) are planned from `StraightScheme.drops`/`dropPct`
 with `dropWeight` and don't count towards progression. Myo-reps were removed (snapshot 6): `validate.ts` turns
-planned myo-reps into straight sets, and `myo`/`mini` set types remain only so older workouts load and show. Set rows step weight and reps in place (`stepValue` with `stepFor`); the set editor sheet handles typing, set
+planned myo-reps into straight sets, and `myo`/`mini` set types remain only so older workouts load and show. Set rows step weight and reps in place (`stepWeight` with `ladderOf`, `fallbackStep` past the ends); the set editor sheet handles typing, set
 type and delete. Row targets are sized for the gym floor: 44 px steppers (38 px under a 330 px card, by container
 query), a 46 px tick, and the badge is a label, not a button. Check a change at 360 px with Arial-metric fonts:
 headless Linux renders the wider DejaVu Sans, which clips numbers phones show in full. Saved workouts are edited through the store's

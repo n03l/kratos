@@ -57,7 +57,7 @@
       {#if weighted}
         <div class="field">
           <span>Weights</span>
-          <WeightsEditor empty="No weights yet. Without a list the workout steps by the gym’s step." weights={m.weights} onchange={(weights) => { error = ''; updateMachine(ex.id, gymId, m.id, { weights }); }}
+          <WeightsEditor empty="No weights yet. Without a list the workout steps by the step below." weights={m.weights} onchange={(weights) => { error = ''; updateMachine(ex.id, gymId, m.id, { weights }); }}
             learn={() => learnedWeights(ex.id, gymId, m.id)} />
         </div>
       {/if}

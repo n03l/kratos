@@ -1,5 +1,6 @@
 import type { IconName } from './components/Icon.svelte';
-import type { Equipment } from './model';
+import type { Equipment, Kit } from './model';
+import { formatWeight } from './logic/training';
 
 const DAY = 86_400_000;
 
@@ -131,4 +132,15 @@ export function setText(
   if (s.weight > 0) return `${bw ? 'BW +' : timed ? '+' : ''}${kg(s.weight)} × ${amount}`;
   if (timed) return amount;
   return `${bw ? 'BW' : kg(0)} × ${amount}`;
+}
+
+/**
+ * A gym's bar or weight set: "EZ bar 10 kg", "Dumbbells"; with `range`, a set shows its weights too
+ * ("Dumbbells 2–40 kg").
+ */
+export function kitLabel(kit: Kit, range = false): string {
+  if (kit.bar !== undefined) return `${kit.name} ${formatWeight(kit.bar)} kg`;
+  const w = kit.weights;
+  if (!range || !w.length) return kit.name;
+  return `${kit.name} ${formatWeight(w[0])}${w.length > 1 ? `–${formatWeight(w[w.length - 1])}` : ''} kg`;
 }

@@ -6,6 +6,7 @@ import {
   type SetScheme, type SetType, type Settings, type Snapshot,
 } from '../model';
 import { uid } from '../id';
+import { LIMITS, NAME_MAX } from '../logic/limits';
 import { cleanWeights } from '../logic/weights';
 import { uniqueName } from '../logic/machines';
 
@@ -68,25 +69,7 @@ function arr<T>(v: unknown, path: string, max: number, each: (x: unknown, p: str
 
 const opt = <T>(v: unknown, f: (x: unknown) => T): T | undefined => (v === undefined || v === null ? undefined : f(v));
 
-/**
- * The most of each list that loads. Anything that adds to stored data (imports, store functions) must stay
- * within these, or the next start finds the data unreadable.
- */
-export const LIMITS = {
-  gyms: 50, exercises: 2000, setups: 20000, routines: 500, sessions: 20000, body: 20000,
-  /** Per workout or routine. */
-  blocks: 100,
-  /** Exercises per block (a superset). */
-  items: 10,
-  /** Sets per exercise in a workout. */
-  sets: 100,
-  /** Equipment per gym. */
-  kits: 20,
-  /** Machines per gym setup. */
-  machines: 12,
-  /** Weights in one kit's or machine's list. */
-  weights: 300,
-} as const;
+export { LIMITS };
 
 const KG = 2000;
 const REST = 3600;
@@ -94,7 +77,7 @@ const EQUIPMENT: readonly Equipment[] = ['barbell', 'dumbbell', 'machine', 'cabl
 const SET_TYPES: readonly SetType[] = ['warmup', 'working', 'myo', 'mini', 'drop'];
 const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 const KIT_EQUIPMENT: readonly KitEquipment[] = ['barbell', 'dumbbell', 'other'];
-const NAME = 40;
+const NAME = NAME_MAX;
 
 /**
  * A list that loads even when it is too long: the first `max` entries are kept. Used for lists the app grows by

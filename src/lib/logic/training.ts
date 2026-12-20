@@ -46,22 +46,27 @@ export interface WarmupStep {
   reps: number;
 }
 
-/** Ramp-up sets towards the first working weight; `bar` is the weight of the bar barbell lifts start from. */
-export function warmupSets(ex: Exercise, working: number, ladder: Ladder, bar: number): WarmupStep[] {
+/**
+ * Ramp-up sets towards the first working weight; `bar` is the weight of the bar barbell lifts start from (undefined
+ * for fixed barbells).
+ */
+export function warmupSets(ex: Exercise, working: number, ladder: Ladder, bar: number | undefined): WarmupStep[] {
   if (working <= 0 || ex.equipment === 'bodyweight' || ex.measure === 'time') return [];
   const ramp: [number, number][] =
     ex.equipment === 'barbell'
       ? [[0.4, 8], [0.6, 5], [0.8, 3]]
       : [[0.5, 10], [0.75, 5]];
+  // A loaded bar starts empty; fixed barbells (no bar) warm up along their list like dumbbells.
+  const loaded = ex.equipment === 'barbell' && bar !== undefined;
   const out: WarmupStep[] = [];
-  if (ex.equipment === 'barbell' && working > bar * 1.5) out.push({ weight: bar, reps: 10 });
+  if (loaded && working > bar * 1.5) out.push({ weight: bar, reps: 10 });
   // Lightest weight worth a warmup: the bar, the lowest value on the ladder, or one step.
-  const floor = ex.equipment === 'barbell' ? bar
+  const floor = loaded ? bar
     : ladder.kind === 'list' ? (ladder.weights[0] ?? 0)
     : ladder.from > 0 ? ladder.from : ladder.step;
   for (const [pct, reps] of ramp) {
     // A ladder that starts at the bar would round a too-light share up to it.
-    if (working * pct < floor - 1e-9 && ex.equipment === 'barbell') continue;
+    if (working * pct < floor - 1e-9 && loaded) continue;
     const w = nearest(working * pct, ladder);
     const last = out.at(-1)?.weight ?? 0;
     if (w >= working || w <= last || w < floor) continue;

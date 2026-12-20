@@ -13,11 +13,11 @@
   import ExerciseTags from '../lib/components/ExerciseTags.svelte';
   import MuscleMap from '../lib/components/MuscleMap.svelte';
   import { exerciseMuscles } from '../lib/logic/muscles';
-  import { exerciseMeta, seconds, setText } from '../lib/format';
+  import { exerciseMeta, kitLabel, seconds, setText } from '../lib/format';
   import { navigate } from '../lib/router.svelte';
   import { e1rm, formatWeight, volume, workSets } from '../lib/logic/training';
   import { bestOf, repMaxes, type RecordKind } from '../lib/logic/records';
-  import { GYM_COLORS, isGymSpecificEquipment, isTimed, type Kit } from '../lib/model';
+  import { GYM_COLORS, isGymSpecificEquipment, isTimed, type Exercise, type Gym } from '../lib/model';
   import { dayLabel } from '../lib/format';
   import { formatRest } from '../lib/logic/rest';
   import RestPicker from '../lib/components/RestPicker.svelte';
@@ -126,7 +126,6 @@
     : [],
   );
 
-  const kitText = (k: Kit) => (k.bar !== undefined ? `${k.name} ${formatWeight(k.bar)} kg` : k.name);
 
   const rm = $derived(repMaxes(allSets));
   const best = $derived(bestOf(allSets, mainKind));
@@ -271,7 +270,7 @@
           {@const stack = isGymSpecificEquipment(ex.equipment)}
           <p class="muted small">
             Machines, and the seat, pin and handle settings, for each gym. They show on the workout screen when you train there.
-            {#if stack}Each machine can have its own list of weights; without one the workout steps by the gym’s step.{/if}
+            {#if stack}Each machine can have its own list of weights; without one the workout steps by “Step without a machine”, or the gym’s step when that is empty.{/if}
           </p>
           {#each db().gyms as g (g.id)}
             <section class="gym-setup surface pad" aria-label="Setup at {g.name}">
@@ -281,6 +280,7 @@
                 <input autocomplete="off" class="input" value={setupNote(ex.id, g.id) ?? ''} placeholder="e.g. Seat 4, pin 7"
                   onchange={(e) => setSetupNote(ex.id, g.id, e.currentTarget.value)} maxlength="200" />
               </label>
+              {#if kitsFor(ex, g).length > 1}{@render kitChips(ex, g, false)}{/if}
               <MachineSetup {ex} gymId={g.id} weighted={stack} />
               {#if stack}
                 <label class="field step">
@@ -296,15 +296,7 @@
         {:else}
           <p class="muted small">Free-weight exercises share history across gyms. Turn this on if the equipment differs from gym to gym.</p>
           {#each db().gyms.filter((g) => kitsFor(ex, g).length > 1) as g (g.id)}
-            {@const current = kitOf(ex, g)}
-            <div class="field kits" role="group" aria-label="Equipment at {g.name}">
-              <span class="where"><span class="gym-dot" style:--gym={gymColor(g)}></span>{g.name}: equipment</span>
-              <div class="mfilter">
-                {#each kitsFor(ex, g) as k (k.id)}
-                  <button class="chip" aria-pressed={current?.id === k.id} onclick={() => setExerciseKit(ex.id, g.id, k.id)}>{kitText(k)}</button>
-                {/each}
-              </div>
-            </div>
+            {@render kitChips(ex, g, true)}
           {/each}
         {/if}
         <button class="rest-row" onclick={() => { draftRest = ex.restSec ?? db().settings.defaultRestSec; restOpen = true; }}>
@@ -366,6 +358,18 @@
     </form>
   </Sheet>
 {/if}
+
+{#snippet kitChips(ex: Exercise, g: Gym, named: boolean)}
+  {@const current = kitOf(ex, g)}
+  <div class="field kits" role="group" aria-label="Equipment at {g.name}">
+    <span class="where">{#if named}<span class="gym-dot" style:--gym={gymColor(g)}></span>{g.name}: equipment{:else}Equipment{/if}</span>
+    <div class="mfilter">
+      {#each kitsFor(ex, g) as k (k.id)}
+        <button class="chip" aria-pressed={current?.id === k.id} onclick={() => setExerciseKit(ex.id, g.id, k.id)}>{kitLabel(k)}</button>
+      {/each}
+    </div>
+  </div>
+{/snippet}
 
 <style>
   .archived {

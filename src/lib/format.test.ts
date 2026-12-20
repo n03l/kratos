@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Equipment } from './model';
-import { equipmentIcon, exerciseMeta, matchesSearch, parseSeconds, seconds, setText, setsSummary, shortName, timeLabel } from './format';
+import type { Equipment, Kit } from './model';
+import { equipmentIcon, kitLabel, exerciseMeta, matchesSearch, parseSeconds, seconds, setText, setsSummary, shortName, timeLabel } from './format';
 
 describe('timeLabel', () => {
   it('shows the local start time with minutes', () => {
@@ -104,5 +104,17 @@ describe('exerciseMeta', () => {
 describe('equipmentIcon', () => {
   it('has an icon named after each equipment', () => {
     for (const e of ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'other'] as const) expect(equipmentIcon(e)).toBe(e);
+  });
+});
+
+describe('kitLabel', () => {
+  const bar: Kit = { id: 'ez', name: 'EZ bar', equipment: 'barbell', bar: 7.5, weights: [] };
+  const set: Kit = { id: 'db', name: 'Dumbbells', equipment: 'dumbbell', weights: [2, 2.5, 40] };
+  it('names a bar with its weight and a set by name, or with its range', () => {
+    expect(kitLabel(bar)).toBe('EZ bar 7.5 kg');
+    expect(kitLabel(set)).toBe('Dumbbells');
+    expect(kitLabel(set, true)).toBe('Dumbbells 2–40 kg');
+    expect(kitLabel({ ...set, weights: [5] }, true)).toBe('Dumbbells 5 kg');
+    expect(kitLabel({ ...set, weights: [] }, true)).toBe('Dumbbells');
   });
 });

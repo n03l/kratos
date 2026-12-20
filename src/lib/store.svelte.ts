@@ -23,7 +23,7 @@ import { showRest } from './media';
 import { keepScreenOn } from './wakelock.svelte';
 import { persistStorage } from './storage.svelte';
 import { uid } from './id';
-import { clampNumber, cleanText } from './logic/limits';
+import { NAME_MAX, clampNumber, cleanText } from './logic/limits';
 import { planOf } from './logic/plans';
 import { setText } from './format';
 
@@ -324,8 +324,18 @@ export const ladderOf = (ex: Exercise, g: Gym, machineId?: string): Ladder =>
 export const barOf = (ex: Exercise, g: Gym) => barWeight(ex, g, setupFor(ex.id, g.id));
 
 /** History scope for an exercise: its own gym for machines and cables, everywhere otherwise. */
-// Rebuilt only when saved workouts change, not on every lookup.
-const history = $derived(historyIndex(app.data?.sessions ?? []));
+// Rebuilt only when saved workouts change, not on every lookup. The index reads which exercises each workout has,
+// not set values or machines, so changes to those in a saved workout bump `savedRevision` (records cache their
+// running bests per index list, see records.ts).
+let savedRevision = $state(0);
+const savedChanged = () => { savedRevision++; };
+const history = $derived.by(() => {
+  void savedRevision;
+  return historyIndex(app.data?.sessions ?? []);
+});
+
+/** True for a set of a saved workout (not one of the workout in progress). */
+const isSaved = (set: LoggedSet) => !app.active?.blocks.some((b) => b.items.some((it) => it.sets.some((x) => x.id === set.id)));
 
 /** Each exercise's logged entries, newest first (see historyIndex). */
 export const historyByExercise = () => history;
@@ -389,7 +399,7 @@ export function addMachine(exerciseId: string, gymId: string, name: string): str
   const list = machinesOf(exerciseId, gymId, true)!;
   const machine: Machine = {
     id: uid(),
-    name: uniqueName(cleanText(name, 40, 'Machine'), list.map((m) => m.name)),
+    name: uniqueName(cleanText(name, NAME_MAX, 'Machine'), list.map((m) => m.name)),
     weights: [],
   };
   list.push(machine);
@@ -404,7 +414,7 @@ export function updateMachine(
   const machine = list?.find((m) => m.id === machineId);
   if (!list || !machine) return 'That machine no longer exists.';
   if (patch.name !== undefined) {
-    machine.name = uniqueName(cleanText(patch.name, 40, machine.name), list.filter((m) => m !== machine).map((m) => m.name));
+    machine.name = uniqueName(cleanText(patch.name, NAME_MAX, machine.name), list.filter((m) => m !== machine).map((m) => m.name));
   }
   if (patch.note !== undefined) {
     const note = cleanText(patch.note, 200, '');
@@ -427,6 +437,7 @@ export function deleteMachine(exerciseId: string, gymId: string, machineId: stri
   const setup = setupFor(exerciseId, gymId);
   if (!setup?.machines?.some((m) => m.id === machineId)) return 0;
   const moved = moveToUnknown(db().sessions, exerciseId, gymId, machineId);
+  if (moved) savedChanged();
   setup.machines = setup.machines.filter((m) => m.id !== machineId);
   const s = app.active;
   if (s?.gymId === gymId) {
@@ -467,6 +478,7 @@ export function setSavedMachine(session: Session, blockIndex: number, itemIndex:
   if (!item || !exercise(item.exerciseId)?.gymSpecific) return;
   if (machineId === undefined) delete item.machineId;
   else if (machineOf(setupFor(item.exerciseId, session.gymId), machineId)) item.machineId = machineId;
+  savedChanged();
 }
 
 /** How many exercises with ticked sets would go to Unknown if the workout in progress moved to `gymId`. */
@@ -588,6 +600,11 @@ async function detectGym(sessionId: string, startGymId: string) {
     setTimeout(() => {
       if (app.gymNotice?.text === text && !app.gymNotice.undoGymId) app.gymNotice = null;
     }, 4000);
+  } else if (machinesLostOnGymSwitch(hit.gym.id) > 0) {
+    // Switching would send machines of ticked sets to Unknown: leave that to a tap (the Today gym picker asks).
+    app.gymNotice = {
+      text: `You seem to be at ${hit.gym.name} (${formatDistance(hit.distance)} away). The workout stays at ${start} because sets on its machines are logged; change gym from the workout if needed.`,
+    };
   } else {
     switchGym(hit.gym.id);
     app.gymNotice = {
@@ -672,7 +689,9 @@ function dropFrom(item: SessionExercise, from: number): number {
 export function updateSet(set: LoggedSet, key: 'weight' | 'reps' | 'durationSec', value: number) {
   const ok = Number.isFinite(value) && value >= 0;
   if (key === 'durationSec') set.durationSec = ok ? Math.min(86_400, Math.round(value)) : 0;
-  else set[key] = ok ? (key === 'reps' ? Math.min(1000, Math.round(value)) : Math.min(2000, value)) : 0;
+  // Weights to 0.01 kg, so a typed 61.333 doesn't sit beside a listed 61.33.
+  else set[key] = ok ? (key === 'reps' ? Math.min(1000, Math.round(value)) : Math.min(2000, Math.round(value * 100) / 100)) : 0;
+  if (isSaved(set)) savedChanged();
 }
 
 /**
@@ -709,6 +728,7 @@ export function cancelSetTimer() {
 export function setSetType(item: SessionExercise, set: LoggedSet, type: SetType) {
   if (set.type === type) return;
   set.type = type;
+  if (isSaved(set)) savedChanged();
   if (type !== 'warmup') return;
   const i = item.sets.indexOf(set);
   const firstWork = item.sets.findIndex((x) => x.type !== 'warmup');
@@ -1003,6 +1023,7 @@ export function updateSessionDetails(session: Session, d: SessionDetails): strin
   else delete session.notes;
   // Workouts are kept newest first.
   db().sessions.sort(newestFirst);
+  savedChanged();
   return '';
 }
 
@@ -1014,6 +1035,7 @@ export function addSavedSet(item: SessionExercise) {
   if (ref?.durationSec !== undefined) set.durationSec = ref.durationSec;
   set.done = true;
   item.sets.push(set);
+  savedChanged();
 }
 
 /** Remove a set from a saved workout; an exercise left without sets goes too. */
@@ -1021,6 +1043,7 @@ export function removeSavedSet(session: Session, blockIndex: number, itemIndex: 
   const item = session.blocks[blockIndex]?.items[itemIndex];
   if (!item) return;
   removeSet(item, setId);
+  savedChanged();
   if (!item.sets.length) removeSavedExercise(session, blockIndex, itemIndex);
 }
 
@@ -1029,6 +1052,7 @@ export function removeSavedExercise(session: Session, blockIndex: number, itemIn
   if (!block) return;
   block.items.splice(itemIndex, 1);
   if (!block.items.length) session.blocks.splice(blockIndex, 1);
+  savedChanged();
 }
 
 /** Add an exercise someone forgot to log, with one set like their last one. */
@@ -1040,6 +1064,7 @@ export function addSavedExercise(session: Session, exerciseId: string) {
   const set = isTimed(ex) ? timedSet('working', ref?.weight ?? 0, ref?.durationSec ?? 30) : blankSet('working', ref?.weight ?? 0, ref?.reps ?? 8);
   set.done = true;
   session.blocks.push({ id: uid(), items: [{ exerciseId, sets: [set], ...withMachine(machineId) }] });
+  savedChanged();
 }
 
 export function deleteSession(sessionId: string) {

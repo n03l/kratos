@@ -104,7 +104,22 @@ describe('ladderFor', () => {
 
   it('falls back to the equipment step without a kit', () => {
     expect(ladderFor(curl, gym([ez]))).toEqual({ kind: 'grid', from: 0, step: 2 });
-    expect(barWeight(curl, gym([ez]))).toBe(20);
+    expect(barWeight(curl, gym([ez]))).toBeUndefined();
+    expect(barWeight(squat, gym([]))).toBe(20);
+  });
+
+  it('has no bar for a rack of fixed barbells', () => {
+    const rack: Kit = { id: 'rack', name: 'Fixed barbells', equipment: 'barbell', weights: [10, 15, 20] };
+    expect(barWeight(squat, gym([rack]))).toBeUndefined();
+    expect(ladderFor(squat, gym([rack]))).toEqual({ kind: 'list', weights: [10, 15, 20] });
+  });
+
+  it('uses the kit of a free-weight exercise flagged gym-specific', () => {
+    const local = { ...curl, gymSpecific: true };
+    const setup: GymSetup = { gymId: 'g', exerciseId: 'curl', note: '', kitId: 'db2', machines: [{ id: 'm', name: 'M', weights: [1] }] };
+    const db2: Kit = { id: 'db2', name: 'Light dumbbells', equipment: 'dumbbell', weights: [1, 1.5] };
+    expect(ladderFor(local, gym([dbs, db2]))).toEqual({ kind: 'list', weights: [2, 4, 5] });
+    expect(ladderFor(local, gym([dbs, db2]), setup, 'm')).toEqual({ kind: 'list', weights: [1, 1.5] });
   });
 
   it('uses the selected machine list, or the stack step when it has none', () => {

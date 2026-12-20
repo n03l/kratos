@@ -6,6 +6,7 @@
   import { db, gymColor, saveGym, uid } from '../lib/store.svelte';
   import { navigate } from '../lib/router.svelte';
   import { formatWeight } from '../lib/logic/training';
+  import { kitLabel } from '../lib/format';
   import { formatRest } from '../lib/logic/rest';
   import { formatDistance } from '../lib/logic/geo';
   import { GYM_COLORS, type Kit } from '../lib/model';
@@ -32,11 +33,7 @@
   let draftRest = $state(120);
   /** "Barbell 20 kg, Dumbbells 2–40 kg, " (with the trailing comma, ready for the rest of the line). */
   function kitSummary(kits: Kit[]): string {
-    const parts = kits.map((k) => {
-      if (k.bar !== undefined) return `${k.name} ${formatWeight(k.bar)} kg`;
-      const w = k.weights;
-      return w.length ? `${k.name} ${formatWeight(w[0])}${w.length > 1 ? `–${formatWeight(w[w.length - 1])}` : ''} kg` : '';
-    }).filter(Boolean);
+    const parts = kits.map((k) => kitLabel(k, true));
     return parts.length ? `${parts.join(', ')}, ` : '';
   }
   function addGym() {

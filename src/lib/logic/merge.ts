@@ -138,14 +138,14 @@ export function planMerge(
       const have = setup.machines?.find((x) => sameName(x.name, m.name));
       if (have) {
         have.weights = cleanWeights([...have.weights, ...m.weights], LIMITS.weights);
-        machineMap.set(`${gymId}\n${exerciseId}\n${m.id}`, have.id);
+        machineMap.set(JSON.stringify([gymId, exerciseId, m.id]), have.id);
         continue;
       }
       if ((setup.machines?.length ?? 0) >= LIMITS.machines) continue;
       // A new setup keeps the file's ids (unique within it); an existing one gets fresh ones.
       const id = isNew ? m.id : newId();
       (setup.machines ??= []).push({ ...m, id });
-      machineMap.set(`${gymId}\n${exerciseId}\n${m.id}`, id);
+      machineMap.set(JSON.stringify([gymId, exerciseId, m.id]), id);
       summary.machinesAdded++;
     }
   }
@@ -156,7 +156,7 @@ export function planMerge(
       for (const it of b.items) {
         it.exerciseId = exMap.get(it.exerciseId)!;
         if (it.plan) it.plan.exerciseId = it.exerciseId;
-        const machineId = it.machineId === undefined ? undefined : machineMap.get(`${s.gymId}\n${it.exerciseId}\n${it.machineId}`);
+        const machineId = it.machineId === undefined ? undefined : machineMap.get(JSON.stringify([s.gymId, it.exerciseId, it.machineId]));
         if (machineId === undefined) delete it.machineId;
         else it.machineId = machineId;
       }

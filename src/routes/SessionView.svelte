@@ -315,7 +315,7 @@
 
   {#if machineItem && machineEx}
     <Sheet bind:open={machineOpen} title="Machine" subtitle={machineEx.name}>
-      <MachinePicker ex={machineEx} gymId={s.gymId} selected={machineItem.machineId} locked={false} onpick={pickMachine} />
+      <MachinePicker ex={machineEx} gymId={s.gymId} kind="machine" selected={machineItem.machineId} locked={false} onpick={pickMachine} />
     </Sheet>
   {/if}
 

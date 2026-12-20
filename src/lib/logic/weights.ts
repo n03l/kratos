@@ -132,8 +132,15 @@ export function ladderFor(ex: Exercise, gym: Gym, setup?: GymSetup, machineId?: 
   return { kind: 'grid', from: 0, step: incrementFor(ex, gym, setup) };
 }
 
-/** Bar weight for the plate strip and warm-ups; 20 kg when the exercise has no bar kit. */
-export const barWeight = (ex: Exercise, gym: Gym, setup?: GymSetup): number => kitFor(ex, gym, setup)?.bar ?? 20;
+/**
+ * Bar weight for the plate strip and warm-ups: the kit's bar; 20 kg for a barbell exercise at a gym with no barbell
+ * kit; undefined for a kit of fixed weights (a rack of fixed barbells) and for other equipment without a bar kit.
+ */
+export function barWeight(ex: Exercise, gym: Gym, setup?: GymSetup): number | undefined {
+  const kit = kitFor(ex, gym, setup);
+  if (kit) return kit.bar;
+  return ex.equipment === 'barbell' ? 20 : undefined;
+}
 
 /** Two of the smallest plate: the smallest jump on a loaded bar. */
 function plateStep(gym: Gym): number {

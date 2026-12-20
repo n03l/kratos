@@ -226,6 +226,11 @@ describe('ladders', () => {
     expect(Math.min(...w)).toBeGreaterThanOrEqual(10);
     expect(warmupSets(squat, 100, grid(2.5, 10), 10)[0]).toEqual({ weight: 10, reps: 10 });
   });
+  it('warms a rack of fixed barbells up along its list, with no empty bar', () => {
+    const w = warmupSets(squat, 40, list(10, 15, 20, 25, 30, 35, 40), undefined);
+    expect(w.map((s) => s.weight)).toEqual([15, 25, 30]);
+    expect(warmupSets(squat, 60, list(25, 30, 60), undefined).map((s) => s.weight)).toEqual([25, 30]);
+  });
   it('warms a machine up along its stack', () => {
     expect(warmupSets(press, 100, list(10, 20, 30, 45, 60, 75, 90, 105), 20).map((s) => s.weight)).toEqual([45, 75]);
   });

@@ -1,9 +1,7 @@
 import type { GymSetup, Session } from '../model';
 import type { HistoryEntry } from './training';
+import { NAME_MAX } from './limits';
 import { cleanWeights } from './weights';
-
-/** The longest kit or machine name (see validate.ts). */
-const NAME_MAX = 40;
 
 /** `name`, or "name 2", "name 3"… when taken (compared ignoring case); never longer than 40 characters. */
 export function uniqueName(name: string, taken: readonly string[]): string {
