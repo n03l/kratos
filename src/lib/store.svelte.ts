@@ -4,7 +4,7 @@ import type {
   Snapshot,
 } from './model';
 import {
-  dropWeight, exerciseHistory, historyIndex, type MachineFilter, incrementFor, suggestNext, warmupSets, type Suggestion,
+  dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type MachineFilter, type Suggestion,
 } from './logic/training';
 import { barWeight, cleanWeights, ladderFor, machineOf, type Ladder } from './logic/weights';
 import { restAfter, restCues, upNext, type RestContext } from './logic/rest';

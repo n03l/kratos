@@ -104,13 +104,14 @@
   <section class="section">
     <h2 class="h2">Recent records</h2>
     <ul class="list">
-      {#each recent as { r, s } (s.id + r.exerciseId)}
+      {#each recent as { r, s } (s.id + '\n' + r.exerciseId + '\n' + (r.machineId ?? ''))}
         {@const ex = exercise(r.exerciseId)}
+        {@const m = machineNameFor(r.exerciseId, s.gymId, r.machineId)}
         <li class="rec">
           <Icon name="trophy" size={20} />
           <a class="grow" href="#/exercises/{encodeURIComponent(r.exerciseId)}">
             <span class="h3">{ex?.name}</span>
-            <span class="small muted">{recordText(r, ex)}, {dayLabel(s.startedAt)}{ex?.gymSpecific ? ` at ${gym(s.gymId)?.name}` : ''}{machineNameFor(r.exerciseId, s.gymId, r.machineId) ? `, ${machineNameFor(r.exerciseId, s.gymId, r.machineId)}` : ''}</span>
+            <span class="small muted">{recordText(r, ex)}, {dayLabel(s.startedAt)}{ex?.gymSpecific ? ` at ${gym(s.gymId)?.name}` : ''}{m ? `, ${m}` : ''}</span>
           </a>
         </li>
       {:else}

@@ -5,8 +5,8 @@
   import SetEditor from '../lib/components/SetEditor.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
   import {
-    addSavedExercise, addSavedSet, machineNameFor, currentGym, db, deleteSession, exercise, gym, gymColor, historyByExercise, historyFor,
-    removeSavedExercise, removeSavedSet, updateSessionDetails, type SessionDetails,
+    addSavedExercise, addSavedSet, currentGym, db, deleteSession, exercise, gym, gymColor, historyByExercise, historyFor,
+    machineNameFor, removeSavedExercise, removeSavedSet, updateSessionDetails, type SessionDetails,
   } from '../lib/store.svelte';
   import { duration, timeLabel, tonnes } from '../lib/format';
   import { volume } from '../lib/logic/training';
@@ -171,14 +171,15 @@
       <section class="section">
         <h2 class="h2">New records</h2>
         <ul class="list records">
-          {#each records as r (r.exerciseId)}
+          {#each records as r (r.exerciseId + '\n' + (r.machineId ?? ''))}
             {@const ex = exercise(r.exerciseId)}
+            {@const m = machineNameFor(r.exerciseId, s.gymId, r.machineId)}
             <li>
               <Icon name="trophy" size={20} />
               <span class="grow">
                 <span class="h3">{ex?.name}</span>
                 <span class="small muted">
-                  {recordText(r, ex)}{ex?.gymSpecific ? ` at ${g?.name}` : ''}{machineNameFor(r.exerciseId, s.gymId, r.machineId) ? `, ${machineNameFor(r.exerciseId, s.gymId, r.machineId)}` : ''}
+                  {recordText(r, ex)}{ex?.gymSpecific ? ` at ${g?.name}` : ''}{m ? `, ${m}` : ''}
                 </span>
               </span>
             </li>
