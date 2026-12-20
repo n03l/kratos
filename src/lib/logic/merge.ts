@@ -1,5 +1,6 @@
 import { SNAPSHOT_VERSION, type ExportFile, type Snapshot } from '../model';
 import { uid } from '../id';
+import { cleanWeights } from './weights';
 import { LIMITS, newestFirst } from '../repo/validate';
 
 /**
@@ -25,6 +26,7 @@ export interface MergeSummary {
   bodyAdded: number;
   bodySkipped: number;
   setupsAdded: number;
+  machinesAdded: number;
 }
 
 /** Names compare case-insensitively, ignoring extra spaces. */
@@ -35,7 +37,7 @@ const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
 
 export function isEmpty(s: MergeSummary): boolean {
   return !s.exercisesAdded.length && !s.gymsAdded.length && !s.routinesAdded.length
-    && !s.sessionsAdded && !s.bodyAdded && !s.setupsAdded;
+    && !s.sessionsAdded && !s.bodyAdded && !s.setupsAdded && !s.machinesAdded;
 }
 
 /**
@@ -51,6 +53,7 @@ export function planMerge(
   const summary: MergeSummary = {
     exercisesAdded: [], exercisesMatched: 0, gymsAdded: [], routinesAdded: [], routinesSkipped: [],
     sessionsAdded: 0, sessionsSkipped: 0, bodyAdded: 0, bodySkipped: 0, setupsAdded: 0,
+    machinesAdded: 0,
   };
 
   // Which routines and workouts are new.
@@ -112,12 +115,50 @@ export function planMerge(
     next.routines.push(r);
   }
 
+  // Setups come before workouts so that a workout's machine can follow to the local machine.
+  const machineMap = new Map<string, string>();
+  for (const st of src.setups) {
+    const gymId = gymMap.get(st.gymId);
+    const exerciseId = exMap.get(st.exerciseId);
+    if (!gymId || !exerciseId) continue;
+    const gym = next.gyms.find((g) => g.id === gymId)!;
+    // Kits are gym-local: follow the setup's kit to the local kit of the same name and equipment.
+    const srcKit = src.gyms.find((g) => g.id === st.gymId)?.kits.find((k) => k.id === st.kitId);
+    const kitId = srcKit && gym.kits.find((k) => sameName(k.name, srcKit.name) && k.equipment === srcKit.equipment)?.id;
+    let setup = next.setups.find((x) => x.gymId === gymId && x.exerciseId === exerciseId);
+    const isNew = !setup;
+    if (!setup) {
+      if (!st.note && !st.increment && !kitId && !st.machines?.length) continue;
+      setup = { gymId, exerciseId, note: st.note, increment: st.increment };
+      if (kitId) setup.kitId = kitId;
+      next.setups.push(setup);
+      summary.setupsAdded++;
+    }
+    for (const m of st.machines ?? []) {
+      const have = setup.machines?.find((x) => sameName(x.name, m.name));
+      if (have) {
+        have.weights = cleanWeights([...have.weights, ...m.weights], LIMITS.weights);
+        machineMap.set(`${gymId}\n${exerciseId}\n${m.id}`, have.id);
+        continue;
+      }
+      if ((setup.machines?.length ?? 0) >= LIMITS.machines) continue;
+      // A new setup keeps the file's ids (unique within it); an existing one gets fresh ones.
+      const id = isNew ? m.id : newId();
+      (setup.machines ??= []).push({ ...m, id });
+      machineMap.set(`${gymId}\n${exerciseId}\n${m.id}`, id);
+      summary.machinesAdded++;
+    }
+  }
+
   for (const s of sessions) {
     s.gymId = gymMap.get(s.gymId)!;
     for (const b of s.blocks) {
       for (const it of b.items) {
         it.exerciseId = exMap.get(it.exerciseId)!;
         if (it.plan) it.plan.exerciseId = it.exerciseId;
+        const machineId = it.machineId === undefined ? undefined : machineMap.get(`${s.gymId}\n${it.exerciseId}\n${it.machineId}`);
+        if (machineId === undefined) delete it.machineId;
+        else it.machineId = machineId;
       }
     }
     // Link to a routine of the same name if there is one after the merge.
@@ -138,15 +179,6 @@ export function planMerge(
       }
     }
     next.body.sort((a, b) => a.date.localeCompare(b.date));
-  }
-
-  for (const st of src.setups) {
-    const gymId = gymMap.get(st.gymId);
-    const exerciseId = exMap.get(st.exerciseId);
-    if (!gymId || !exerciseId || (!st.note && !st.increment)) continue;
-    if (next.setups.some((x) => x.gymId === gymId && x.exerciseId === exerciseId)) continue;
-    next.setups.push({ gymId, exerciseId, note: st.note, increment: st.increment });
-    summary.setupsAdded++;
   }
 
   return { next, summary, overLimit: overLimit(next) };
