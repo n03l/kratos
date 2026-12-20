@@ -31,7 +31,7 @@
     stop: 'M7 7h10v10H7Z',
     cloud: 'M7 19h10.5a4.5 4.5 0 0 0 .6-8.96A6.5 6.5 0 0 0 5.6 9.6 4.75 4.75 0 0 0 7 19Z',
     barbell: 'M2 12h20M5 6.5v11M8.5 8.5v7M19 6.5v11M15.5 8.5v7',
-    dumbbell: 'M9 12h6M6 7.5v9M9 5.5v13M15 5.5v13M18 7.5v9',
+    dumbbell: 'M8 12h8M4.5 8h3.5v8H4.5zM16 8h3.5v8H16zM3 10v4M21 10v4',
     machine: 'M5 21V3h14v18M8 7h8v3H8zM8 13h8v3H8z',
     cable: 'M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 5V2M12 11v6M8.5 17h7v3h-7z',
     bodyweight: 'M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM12 9v6M6.5 12l5.5-3 5.5 3M9 21l3-6 3 6',
