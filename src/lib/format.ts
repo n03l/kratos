@@ -1,3 +1,7 @@
+import type { IconName } from './components/Icon.svelte';
+import type { Equipment, Kit } from './model';
+import { formatWeight } from './logic/training';
+
 const DAY = 86_400_000;
 
 // Building a date formatter is slow; long history lists format hundreds of dates.
@@ -52,8 +56,26 @@ export function clock(ms: number): string {
 export const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base', ignorePunctuation: true });
 
-/** "Dumbbell, biceps": equipment and muscles, skipping what's missing. */
-export const exerciseMeta = (e: { equipment: string; muscles: string[] }) => [e.equipment, ...e.muscles].join(', ');
+/** The name without the exercise's own equipment word in the brackets: "Curl (dumbbell, incline)" → "Curl (incline)". */
+export function shortName(ex: { name: string; equipment: Equipment }): string {
+  if (ex.equipment === 'bodyweight' || ex.equipment === 'other') return ex.name;
+  const word = new RegExp(`\\b${ex.equipment}\\b`, 'gi');
+  return ex.name.replace(/\(([^)]*)\)/, (_, inner: string) => {
+    const rest = inner.split(',').map((part) => part.replace(word, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
+    return rest ? `(${rest})` : '';
+  }).replace(/\s+/g, ' ').trim() || ex.name;
+}
+
+export const equipmentIcon = (e: Equipment): IconName => e;
+
+/** Search by full name or equipment, ignoring case. */
+export function matchesSearch(ex: { name: string; equipment: string }, q: string): boolean {
+  const needle = q.trim().toLowerCase();
+  return ex.name.toLowerCase().includes(needle) || ex.equipment.includes(needle);
+}
+
+/** "Chest, triceps": the muscles. Equipment is shown as an icon next to the name. */
+export const exerciseMeta = (e: { muscles: string[] }) => e.muscles.join(', ');
 
 /**
  * Logged sets in one line, warmups left out: "112.5 kg × 5, 5, 4" when the weight doesn't change, otherwise each
@@ -110,4 +132,15 @@ export function setText(
   if (s.weight > 0) return `${bw ? 'BW +' : timed ? '+' : ''}${kg(s.weight)} × ${amount}`;
   if (timed) return amount;
   return `${bw ? 'BW' : kg(0)} × ${amount}`;
+}
+
+/**
+ * A gym's bar or weight set: "EZ bar 10 kg", "Dumbbells"; with `range`, a set shows its weights too
+ * ("Dumbbells 2–40 kg").
+ */
+export function kitLabel(kit: Kit, range = false): string {
+  if (kit.bar !== undefined) return `${kit.name} ${formatWeight(kit.bar)} kg`;
+  const w = kit.weights;
+  if (!range || !w.length) return kit.name;
+  return `${kit.name} ${formatWeight(w[0])}${w.length > 1 ? `–${formatWeight(w[w.length - 1])}` : ''} kg`;
 }

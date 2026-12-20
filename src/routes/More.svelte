@@ -6,9 +6,10 @@
   import { db, gymColor, saveGym, uid } from '../lib/store.svelte';
   import { navigate } from '../lib/router.svelte';
   import { formatWeight } from '../lib/logic/training';
+  import { kitLabel } from '../lib/format';
   import { formatRest } from '../lib/logic/rest';
   import { formatDistance } from '../lib/logic/geo';
-  import { GYM_COLORS } from '../lib/model';
+  import { GYM_COLORS, type Kit } from '../lib/model';
   import DataTools from '../lib/components/DataTools.svelte';
   import { beep, unlockSound } from '../lib/sound';
   import { wake } from '../lib/wakelock.svelte';
@@ -30,9 +31,14 @@
 
   let restOpen = $state(false);
   let draftRest = $state(120);
+  /** "Barbell 20 kg, Dumbbells 2–40 kg, " (with the trailing comma, ready for the rest of the line). */
+  function kitSummary(kits: Kit[]): string {
+    const parts = kits.map((k) => kitLabel(k, true));
+    return parts.length ? `${parts.join(', ')}, ` : '';
+  }
   function addGym() {
     const id = uid();
-    saveGym({ id, name: 'New gym', color: GYM_COLORS[db().gyms.length % GYM_COLORS.length], bar: 20, plates: [20, 10, 5, 2.5], stackIncrement: 5 });
+    saveGym({ id, name: 'New gym', color: GYM_COLORS[db().gyms.length % GYM_COLORS.length], kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [20, 10, 5, 2.5], stackIncrement: 5 });
     navigate(`/gyms/${id}`);
   }
 
@@ -66,7 +72,7 @@
             <span class="gym-dot big" style:--gym={gymColor(g)}></span>
             <span class="grow">
               <span class="h3">{g.name}{#if settings.defaultGymId === g.id}<span class="def small">Default</span>{/if}</span>
-              <span class="small muted">{formatWeight(g.bar)} kg bar, plates {g.plates.map(formatWeight).join(' ')}, stacks +{formatWeight(g.stackIncrement)} kg</span>
+              <span class="small muted">{kitSummary(g.kits)}plates {g.plates.map(formatWeight).join(' ')}, stacks +{formatWeight(g.stackIncrement)} kg</span>
               {#if g.location}<span class="small faint located"><Icon name="pin" size={14} /> Detected within {formatDistance(g.location.radiusM)}</span>{/if}
             </span>
             <Icon name="chevron" />

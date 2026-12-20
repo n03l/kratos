@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseSeconds, seconds, setText, setsSummary, timeLabel } from './format';
+import type { Equipment, Kit } from './model';
+import { equipmentIcon, kitLabel, exerciseMeta, matchesSearch, parseSeconds, seconds, setText, setsSummary, shortName, timeLabel } from './format';
 
 describe('timeLabel', () => {
   it('shows the local start time with minutes', () => {
@@ -59,5 +60,61 @@ describe('setsSummary', () => {
     expect(setsSummary([{ ...set(0, 0), durationSec: 45 }, { ...set(0, 0), durationSec: 50 }], { equipment: 'bodyweight', measure: 'time' }))
       .toBe('45 s, 50 s');
     expect(setsSummary([set(20, 10, 'warmup')], bar)).toBe('');
+  });
+});
+
+describe('shortName', () => {
+  const n = (name: string, equipment: Equipment) => shortName({ name, equipment });
+  it('removes the exercise’s own equipment word from the brackets', () => {
+    expect(n('Curl (dumbbell, incline)', 'dumbbell')).toBe('Curl (incline)');
+    expect(n('Row (seated cable)', 'cable')).toBe('Row (seated)');
+    expect(n('Squat (hack machine)', 'machine')).toBe('Squat (hack)');
+    expect(n('Curl (dumbbell)', 'dumbbell')).toBe('Curl');
+    expect(n('Shrug (Smith machine)', 'machine')).toBe('Shrug (Smith)');
+  });
+  it('keeps other words and other equipment words', () => {
+    expect(n('Curl (EZ-bar, preacher)', 'barbell')).toBe('Curl (EZ-bar, preacher)');
+    expect(n('Lat pulldown', 'cable')).toBe('Lat pulldown');
+    expect(n('Curl (cable)', 'dumbbell')).toBe('Curl (cable)');
+    expect(n('Pull-up (neutral grip)', 'bodyweight')).toBe('Pull-up (neutral grip)');
+  });
+  it('falls back to the full name when nothing is left', () => {
+    expect(n('Dumbbell', 'dumbbell')).toBe('Dumbbell');
+    expect(n('Cable (cable)', 'cable')).toBe('Cable');
+  });
+});
+
+describe('matchesSearch', () => {
+  it('matches the full name or the equipment, ignoring case', () => {
+    const curl = { name: 'Curl (dumbbell, incline)', equipment: 'dumbbell' as const };
+    expect(matchesSearch(curl, 'dumb')).toBe(true);
+    expect(matchesSearch(curl, ' INCLINE ')).toBe(true);
+    expect(matchesSearch({ name: 'Curl (incline)', equipment: 'dumbbell' }, 'dumb')).toBe(true);
+    expect(matchesSearch(curl, 'cable')).toBe(false);
+  });
+});
+
+describe('exerciseMeta', () => {
+  it('lists the muscles only, since equipment is an icon', () => {
+    expect(exerciseMeta({ muscles: ['chest', 'triceps'] })).toBe('chest, triceps');
+    expect(exerciseMeta({ muscles: [] })).toBe('');
+  });
+});
+
+describe('equipmentIcon', () => {
+  it('has an icon named after each equipment', () => {
+    for (const e of ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'other'] as const) expect(equipmentIcon(e)).toBe(e);
+  });
+});
+
+describe('kitLabel', () => {
+  const bar: Kit = { id: 'ez', name: 'EZ bar', equipment: 'barbell', bar: 7.5, weights: [] };
+  const set: Kit = { id: 'db', name: 'Dumbbells', equipment: 'dumbbell', weights: [2, 2.5, 40] };
+  it('names a bar with its weight and a set by name, or with its range', () => {
+    expect(kitLabel(bar)).toBe('EZ bar 7.5 kg');
+    expect(kitLabel(set)).toBe('Dumbbells');
+    expect(kitLabel(set, true)).toBe('Dumbbells 2–40 kg');
+    expect(kitLabel({ ...set, weights: [5] }, true)).toBe('Dumbbells 5 kg');
+    expect(kitLabel({ ...set, weights: [] }, true)).toBe('Dumbbells');
   });
 });

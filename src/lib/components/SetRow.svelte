@@ -1,18 +1,21 @@
 <script lang="ts">
   import type { LoggedSet } from '../model';
   import { formatWeight, stepValue } from '../logic/training';
+  import { stepWeight, type Ladder } from '../logic/weights';
   import { clock, seconds } from '../format';
   import { buzz } from '../sound';
   import Icon from './Icon.svelte';
   import { app, db, updateSet } from '../store.svelte';
 
   let {
-    set, badge, step, timed = false, bodyweight = false, ondone, onedit, ontimer,
+    set, badge, ladder, fallbackStep, timed = false, bodyweight = false, ondone, onedit, ontimer,
   }: {
     set: LoggedSet;
     badge: string;
-    /** Weight step for the − and + buttons, from the gym's plates or the machine's stack. */
-    step: number;
+    /** The weights the − and + buttons move between: the machine's stack, or the bar and plates. */
+    ladder: Ladder;
+    /** Jump when the ladder has no neighbour to go to (past the end of a list). */
+    fallbackStep: number;
     /** Measured in seconds held instead of reps, with a set timer. */
     timed?: boolean;
     /** Weight is added weight; empty means bodyweight only. */
@@ -27,6 +30,9 @@
     warmup: 'Warmup set', working: 'Set', myo: 'Myo-rep activation set', mini: 'Mini-set', drop: 'Drop set',
   };
   const name = $derived(`${kindLabel[set.type]} ${badge}`);
+  // Below the bar a − never jumps up to it.
+  const lower = $derived(Math.min(set.weight, stepWeight(set.weight, ladder, -1, fallbackStep)));
+  const higher = $derived(stepWeight(set.weight, ladder, 1, fallbackStep));
 
   // Set timer: counts down from the target, then up as overtime; a plain stopwatch without a target.
   const running = $derived(app.setTimer?.setId === set.id ? app.setTimer : null);
@@ -50,16 +56,16 @@
   <span class="badge num" aria-hidden="true">{badge}</span>
   <div class="stepper">
     {#if !set.done}
-      <button class="step" onclick={() => updateSet(set, 'weight', stepValue(set.weight, step, -1))} disabled={set.weight <= 0}
-        aria-label="{name}: {formatWeight(step)} kg less"><Icon name="minus" size={18} /></button>
+      <button class="step" onclick={() => updateSet(set, 'weight', lower)} disabled={lower >= set.weight}
+        aria-label="{name}: {formatWeight(lower)} kg"><Icon name="minus" size={18} /></button>
     {/if}
     <button class="value num" class:empty={!set.weight} class:long={formatWeight(set.weight).length > 4} onclick={onedit}
       aria-label="{name}, {set.weight ? `${bodyweight ? 'plus ' : ''}${formatWeight(set.weight)} kg` : bodyweight ? 'bodyweight' : 'no weight'}. Edit">
       {set.weight ? `${bodyweight ? '+' : ''}${formatWeight(set.weight)}` : bodyweight ? 'BW' : '–'}
     </button>
     {#if !set.done}
-      <button class="step" onclick={() => updateSet(set, 'weight', stepValue(set.weight, step, 1))}
-        aria-label="{name}: {formatWeight(step)} kg more"><Icon name="plus" size={18} /></button>
+      <button class="step" onclick={() => updateSet(set, 'weight', higher)}
+        aria-label="{name}: {formatWeight(higher)} kg"><Icon name="plus" size={18} /></button>
     {/if}
   </div>
   {#if timed}

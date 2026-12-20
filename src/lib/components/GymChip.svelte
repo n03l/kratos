@@ -1,10 +1,36 @@
 <script lang="ts">
-  import { app, db, switchGym, gym, gymColor } from '../store.svelte';
+  import { app, db, machinesLostOnGymSwitch, switchGym, gym, gymColor } from '../store.svelte';
   import Sheet from './Sheet.svelte';
   import Icon from './Icon.svelte';
 
   let { open = $bindable(false), chip = true }: { open?: boolean; /** Show the chip; without it only the picker sheet. */ chip?: boolean } = $props();
   const current = $derived(gym(app.gymId));
+
+  let pending = $state<string | null>(null);
+  let confirmOpen = $state(false);
+  // Kept while the sheet closes, so the title and count don't change under it.
+  let target = $state({ name: '', lost: 0 });
+
+  /** Switch gym; exercises with logged sets would lose their machine, so ask first. */
+  export function choose(id: string) {
+    if (machinesLostOnGymSwitch(id) > 0) {
+      pending = id;
+      target = { name: gym(id)?.name ?? 'this gym', lost: machinesLostOnGymSwitch(id) };
+      confirmOpen = true;
+      return;
+    }
+    switchGym(id);
+    app.gymNotice = null;
+  }
+
+  function confirmSwitch() {
+    if (pending) {
+      switchGym(pending);
+      app.gymNotice = null;
+    }
+    confirmOpen = false;
+    pending = null;
+  }
 </script>
 
 {#if chip}
@@ -19,7 +45,7 @@
   <ul class="list">
     {#each db().gyms as g (g.id)}
       <li>
-        <button class="pick" aria-pressed={g.id === app.gymId} onclick={() => { switchGym(g.id); app.gymNotice = null; open = false; }}>
+        <button class="pick" aria-pressed={g.id === app.gymId} onclick={() => { choose(g.id); open = false; }}>
           <span class="dot lg" style:--gym={gymColor(g)}></span>
           <span class="name">{g.name}</span>
           {#if g.id === app.gymId}<Icon name="check" />{/if}
@@ -28,6 +54,14 @@
     {/each}
   </ul>
   <a class="btn ghost block manage" href="#/more" onclick={() => (open = false)}>Manage gyms</a>
+</Sheet>
+
+<Sheet bind:open={confirmOpen} title="Switch to {target.name}?">
+  <div class="stack">
+    <p class="muted">{target.lost} {target.lost === 1 ? 'exercise' : 'exercises'} with logged sets will move to Unknown machine.</p>
+    <button class="btn primary block" onclick={confirmSwitch}>Switch gym</button>
+    <button class="btn ghost block" onclick={() => (confirmOpen = false)}>Keep {current?.name}</button>
+  </div>
 </Sheet>
 
 <style>

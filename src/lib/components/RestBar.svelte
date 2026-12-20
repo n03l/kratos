@@ -42,7 +42,7 @@
   /** The same set from last time: same type, same position. */
   function previous(e: NonNullable<typeof next>) {
     const n = e.item.sets.filter((x) => x.type === e.set.type).indexOf(e.set);
-    return lastSets(e.ex, app.active?.gymId ?? app.gymId)?.filter((x) => x.type === e.set.type)[n];
+    return lastSets(e.ex, app.active?.gymId ?? app.gymId, e.item.machineId)?.filter((x) => x.type === e.set.type)[n];
   }
 
   function setKind(set: LoggedSet, sets: LoggedSet[]): string {

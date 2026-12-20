@@ -30,7 +30,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-KRATOS_VERSION = 1
+KRATOS_VERSION = 7
+# Default routine progression per equipment; 0 means the equipment's, machine's or cable's own step at each gym.
+INCREMENTS = {"dumbbell": 0, "machine": 0, "cable": 0}
 LIBRARY = Path(__file__).resolve().parent.parent / "src" / "lib" / "repo" / "library.json"
 
 # FitNotes exercise types: 0 weight and reps, 7 reps only, 3/5/9 timed (with or without weight).
@@ -260,7 +262,7 @@ def convert_routine(db: sqlite3.Connection, routine_id: int, label: str, exercis
                 "warmup": "auto" if ex["equipment"] == "barbell" and n < 2 and not timed else "none",
                 "scheme": scheme,
                 "restSec": int(ex.get("restSec", default_rest)),
-                "progression": {"kind": "double", "increment": 2 if ex["equipment"] == "dumbbell" else 2.5},
+                "progression": {"kind": "double", "increment": INCREMENTS.get(ex["equipment"], 2.5)},
             }
             group = group_of.get(fid)
             if group is not None and group in block_for_group:
@@ -450,7 +452,8 @@ def convert(path: Path, routine_names: list[str], all_routines: bool, all_exerci
     }
     if workouts:
         # Matched to a gym of the same name on import; a new gym with the starter's plates otherwise.
-        gym = {"id": "fn-gym", "name": gym_name[:60], "color": "red", "bar": 20,
+        gym = {"id": "fn-gym", "name": gym_name[:60], "color": "red",
+               "kits": [{"id": "barbell", "name": "Barbell", "equipment": "barbell", "bar": 20, "weights": []}],
                "plates": [25, 20, 15, 10, 5, 2.5, 1.25], "stackIncrement": 5}
         all_routine_days = routines if all_routines else [
             r for rid, label in all_names

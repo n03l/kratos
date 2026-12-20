@@ -8,7 +8,8 @@ what's next, and see your progress, even when you train at more than one gym.
 
 <p>
   <img src="docs/screenshots/today.png" width="180" alt="Today: the next routine with the muscles it trains, this week and other routines">
-  <img src="docs/screenshots/workout.png" width="180" alt="A workout: today's target, plates per side and the sets">
+  <img src="docs/screenshots/workout.png" width="180" alt="A workout: a cable exercise with its machine, today's target and the sets">
+  <img src="docs/screenshots/machines.png" width="180" alt="An exercise's charts for one machine, with a filter for each machine">
   <img src="docs/screenshots/set-editor.png" width="180" alt="Editing a set with steppers for weight and reps">
   <img src="docs/screenshots/rest-timer.png" width="180" alt="The rest timer with the next set above the countdown">
   <img src="docs/screenshots/summary.png" width="180" alt="A saved workout: stats and a body map of the muscles worked">
@@ -43,8 +44,14 @@ During a workout each exercise card shows:
   range last time".
 - **Last time**: the sets you did in your previous workout, e.g. "110 kg × 7, 5, 6".
 - **Plates per side** for barbell lifts, using the plates your gym has.
-- **Your sets**, each with − and + buttons for the weight and the reps, in steps that suit the equipment (the
-  smallest plate pair for barbells, 2 kg for dumbbells, the stack step for machines). Tap the tick to log a set.
+- **Your sets**, each with − and + buttons for the weight and the reps. The weight moves through the weights you
+  can really load: the bar plus pairs of your plates, the dumbbells your gym has, or the weights of the machine
+  you picked. Tap the tick to log a set.
+- **Machine or equipment line** under the name. For machines and cables it shows which machine you're on (the
+  last one you used there); tap it to switch before your first set, or to add a machine. For free weights it
+  shows the bar or set (say Barbell or EZ bar) when your gym has more than one; you can switch any time.
+- Each exercise shows a small **icon** for its equipment instead of repeating it in the name, so "Curl
+  (dumbbell, incline)" reads "Curl (incline)". The full name is still what you search and edit.
 - **Tap a set's weight or reps** to type a value, change the set type (warmup, working, drop) or delete it. Timed
   exercises set their time here too.
 
@@ -120,10 +127,18 @@ Timed exercises progress 5 seconds at a time.
 
 ## More than one gym
 
-- Each gym has its own bar weight, plates and machine weight step; a machine can also have its own step. Changes to a
-  gym save as you make them.
+- Each gym has its own plates and **equipment**: bars (Barbell 20 kg, EZ bar 10 kg…) and weight sets
+  (dumbbells, kettlebells…), each with the weights that exist. Add a range ("2 to 20 by 2") instead of typing every
+  weight. Changes to a gym save as you make them.
 - Machines and cables differ between gyms, so their history, targets and records are kept per gym, with a note
-  for each gym (seat position, pin, which machine). Free weights share their history everywhere.
+  for each gym (seat position, pin). Free weights share their history everywhere, whichever bar you used.
+- One exercise can have several **machines** at a gym (Cable 1, Cable 2). The same kg is a different load on
+  each, so each machine has its own history, targets, records and charts, and a switch never shows up as a fake
+  record. Set them up on the exercise page under **Setup**: name, note and the weights the machine offers (add
+  them yourself, as a range, or **Fill from history**). Weights you log that the list lacks are added when you
+  tick a set in a workout. Workouts from before you added machines stay under **Unknown**. History, Charts and Records can be filtered by
+  machine. If you change gym in a workout, exercises you haven't started take the new gym's usual machine;
+  exercises with sets logged go to Unknown (Kratos asks first).
 - Give a gym a location (More → gym → Location) and Kratos switches to the gym you're at when a workout starts,
   with an undo. You can turn this off in More.
 
@@ -132,7 +147,8 @@ Timed exercises progress 5 seconds at a time.
 - **History**: a monthly calendar and every workout, filterable by gym, with its start time, duration and volume. Open a
   workout to see its sets, notes, a body map of the muscles it worked (shaded by hard sets) and the records you set.
 - **Fixing a workout**: open it and tap **Edit**. Tap a set to change or delete it, add sets or exercises you
-  forgot, remove an exercise, change the name, date and time, length, gym or notes, or delete the whole workout.
+  forgot, remove an exercise, change the name, date and time, length, gym or notes, or delete the whole workout. If you used a different machine than the one recorded, pick the right
+  one for that exercise.
   History, records and next targets follow the change.
 - **Progress**: your number of workouts, workouts this month, the weeks in a row you've trained and the total
   weight lifted; body weight with a smoothed trend line that evens out day-to-day swings; your main lifts'

@@ -21,7 +21,7 @@ export function libraryExercises(): Exercise[] {
 export function starter(): Snapshot {
   return {
     version: SNAPSHOT_VERSION,
-    gyms: [{ id: 'gym', name: 'My gym', color: 'red', bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5 }],
+    gyms: [{ id: 'gym', name: 'My gym', color: 'red', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5 }],
     exercises: libraryExercises(),
     setups: [],
     routines: [],

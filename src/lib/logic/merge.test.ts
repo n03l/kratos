@@ -144,3 +144,126 @@ describe('limits', () => {
     expect(planMerge(current, asFile(buildExport(sample(), { sessions: true })), ALL, newId).overLimit).toBe('');
   });
 });
+
+describe('planMerge with kits and machines', () => {
+  /** One workout at one gym, with a setup that has kits and two machines; the exercise exists locally. */
+  function fixture() {
+    const file = asFile(buildExport(sample(), { sessions: true }));
+    const known = new Set(starter().exercises.map((e) => e.id));
+    const session = file.sessions.find((x) => known.has(x.blocks[0].items[0].exerciseId))!;
+    const item = session.blocks[0].items[0];
+    const gym = file.gyms.find((g) => g.id === session.gymId)!;
+    gym.kits = [
+      { id: 'k1', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] },
+      { id: 'k2', name: 'EZ bar', equipment: 'barbell', bar: 8, weights: [] },
+    ];
+    item.machineId = 'm2';
+    file.gyms = [gym];
+    file.sessions = [session];
+    file.setups = [{
+      gymId: gym.id, exerciseId: item.exerciseId, note: '', kitId: 'k2',
+      machines: [
+        { id: 'm1', name: 'Hammer', weights: [10, 20] },
+        { id: 'm2', name: 'Technogym', weights: [5, 10, 15] },
+      ],
+    }];
+    const current = starter();
+    expect(current.exercises.some((e) => e.id === item.exerciseId)).toBe(true);
+    return { file, gym, item, exerciseId: item.exerciseId, session };
+  }
+  const sessionItem = (next: ReturnType<typeof starter>, id: string) => next.sessions.find((s) => s.id === id)!.blocks[0].items[0];
+
+  it('brings the kits of a new gym, with its setup and machines', () => {
+    const { file, gym, exerciseId, session } = fixture();
+    const { next, summary } = planMerge(starter(), file, ALL, newId);
+    expect(next.gyms.find((g) => g.name === gym.name)!.kits.map((k) => k.name)).toEqual(['Barbell', 'EZ bar']);
+    const setup = next.setups.find((x) => x.gymId === session.gymId && x.exerciseId === exerciseId)!;
+    expect(setup.kitId).toBe('k2');
+    expect(setup.machines!.map((m) => m.name)).toEqual(['Hammer', 'Technogym']);
+    expect(sessionItem(next, session.id).machineId).toBe('m2');
+    expect(summary.setupsAdded).toBe(1);
+    expect(summary.machinesAdded).toBe(2);
+    expect(() => parseExport(JSON.stringify(next))).not.toThrow();
+  });
+
+  it('keeps the kits of a matched gym and maps the setup kit by name', () => {
+    const { file, gym, exerciseId } = fixture();
+    const current = starter();
+    current.gyms[0].name = gym.name;
+    current.gyms[0].kits = [{ id: 'local-ez', name: 'ez BAR', equipment: 'barbell', bar: 7, weights: [] }];
+    const { next } = planMerge(current, file, ALL, newId);
+    const local = next.gyms.find((g) => g.id === current.gyms[0].id)!;
+    expect(local.kits).toEqual(current.gyms[0].kits);
+    expect(next.setups.find((x) => x.gymId === local.id && x.exerciseId === exerciseId)!.kitId).toBe('local-ez');
+  });
+
+  it('drops the setup kit when the matched gym has no kit of that name and equipment', () => {
+    const { file, gym, exerciseId } = fixture();
+    const current = starter();
+    current.gyms[0].name = gym.name;
+    current.gyms[0].kits = [{ id: 'd', name: 'EZ bar', equipment: 'dumbbell', weights: [5] }];
+    const { next } = planMerge(current, file, ALL, newId);
+    const setup = next.setups.find((x) => x.gymId === current.gyms[0].id && x.exerciseId === exerciseId)!;
+    expect(setup.kitId).toBeUndefined();
+    expect(setup.machines).toHaveLength(2);
+  });
+
+  it('adds a missing machine with a fresh id, merges the weights of a same-name machine and maps workouts', () => {
+    const { file, gym, exerciseId, session } = fixture();
+    const current = starter();
+    current.gyms[0].name = gym.name;
+    current.setups.push({
+      gymId: current.gyms[0].id, exerciseId, note: 'mine',
+      machines: [{ id: 'mine', name: ' technogym ', weights: [10, 25] }],
+    });
+    const { next, summary } = planMerge(current, file, ALL, newId);
+    const setup = next.setups.find((x) => x.gymId === current.gyms[0].id && x.exerciseId === exerciseId)!;
+    expect(setup.note).toBe('mine');
+    expect(setup.machines!.map((m) => m.name)).toEqual([' technogym ', 'Hammer']);
+    expect(setup.machines![0]).toMatchObject({ id: 'mine', weights: [5, 10, 15, 25] });
+    expect(setup.machines![1].id).toMatch(/^new-/);
+    expect(summary.machinesAdded).toBe(1);
+    expect(summary.setupsAdded).toBe(0);
+    expect(sessionItem(next, session.id).machineId).toBe('mine');
+  });
+
+  it('keeps merged weights within the limit', () => {
+    const { file, gym, exerciseId } = fixture();
+    file.setups[0].machines![1].weights = Array.from({ length: 300 }, (_, i) => i + 1);
+    const current = starter();
+    current.gyms[0].name = gym.name;
+    current.setups.push({
+      gymId: current.gyms[0].id, exerciseId, note: '',
+      machines: [{ id: 'mine', name: 'Technogym', weights: [400, 500] }],
+    });
+    const { next, overLimit } = planMerge(current, file, ALL, newId);
+    const m = next.setups.find((x) => x.exerciseId === exerciseId && x.gymId === current.gyms[0].id)!.machines![0];
+    expect(m.weights).toHaveLength(300);
+    expect(overLimit).toBe('');
+  });
+
+  it('skips machines past the cap and sends their workouts to Unknown', () => {
+    const { file, gym, exerciseId, session } = fixture();
+    const current = starter();
+    current.gyms[0].name = gym.name;
+    current.setups.push({
+      gymId: current.gyms[0].id, exerciseId, note: '',
+      machines: Array.from({ length: 11 }, (_, i) => ({ id: `l${i}`, name: `Local ${i}`, weights: [] })),
+    });
+    const { next, summary } = planMerge(current, file, ALL, newId);
+    const setup = next.setups.find((x) => x.exerciseId === exerciseId && x.gymId === current.gyms[0].id)!;
+    expect(setup.machines).toHaveLength(12);
+    expect(setup.machines!.at(-1)!.name).toBe('Hammer');
+    expect(summary.machinesAdded).toBe(1);
+    expect(sessionItem(next, session.id).machineId).toBeUndefined();
+  });
+
+  it('adds nothing when the same file is imported twice', () => {
+    const { file } = fixture();
+    const once = planMerge(starter(), file, ALL, newId).next;
+    const { next, summary } = planMerge(once, file, ALL, newId);
+    expect(isEmpty(summary)).toBe(true);
+    expect(summary.machinesAdded).toBe(0);
+    expect(next).toEqual(once);
+  });
+});

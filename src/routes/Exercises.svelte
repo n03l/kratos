@@ -1,12 +1,13 @@
 <script lang="ts">
   import ExerciseTags from '../lib/components/ExerciseTags.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import ExerciseName from '../lib/components/ExerciseName.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
   import { app, db, lastSets, restoreExercise, saveExercise, uid } from '../lib/store.svelte';
   import { sameName } from '../lib/logic/merge';
   import { navigate } from '../lib/router.svelte';
   import { amount, formatWeight } from '../lib/logic/training';
-  import { byName, exerciseMeta, setText } from '../lib/format';
+  import { byName, exerciseMeta, matchesSearch, setText } from '../lib/format';
   import { MUSCLES, isGymSpecificEquipment, type Exercise, type Muscle } from '../lib/model';
 
   let q = $state('');
@@ -21,7 +22,7 @@
 
   const matching = $derived(
     db().exercises
-      .filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase()))
+      .filter((e) => matchesSearch(e, q))
       .filter((e) => !muscle || e.muscles.includes(muscle))
       .sort(byName),
   );
@@ -29,7 +30,7 @@
   const archivedList = $derived(matching.filter((e) => e.archived));
 
   function topSet(e: Exercise) {
-    const sets = lastSets(e, app.gymId)?.filter((s) => s.type !== 'warmup');
+    const sets = lastSets(e, app.gymId, undefined, true)?.filter((s) => s.type !== 'warmup');
     if (!sets?.length) return null;
     const top = sets.reduce((a, b) => (b.weight > a.weight || (b.weight === a.weight && amount(b) > amount(a)) ? b : a));
     return setText(top, e).replace(' kg', '');
@@ -91,8 +92,8 @@
       <li>
         <a class="list-link" href="#/exercises/{encodeURIComponent(e.id)}">
           <span class="grow">
-            <span class="h3 name">{e.name}</span>
-            <span class="small muted cap">{exerciseMeta(e)}</span>
+            <span class="h3 name"><ExerciseName ex={e} /></span>
+            {#if e.muscles.length}<span class="small muted cap">{exerciseMeta(e)}</span>{/if}
           </span>
           {#if e.gymSpecific}<span class="per-gym" title="History kept per gym"><Icon name="pin" size={16} /></span>{/if}
           <span class="top num">{#if top}{top}{:else}<span class="faint">–</span>{/if}</span>
@@ -112,8 +113,8 @@
           <li>
             <a class="list-link" href="#/exercises/{encodeURIComponent(e.id)}">
               <span class="grow">
-                <span class="h3 name dim">{e.name}</span>
-                <span class="small faint cap">{exerciseMeta(e)}</span>
+                <span class="h3 name dim"><ExerciseName ex={e} /></span>
+                {#if e.muscles.length}<span class="small faint cap">{exerciseMeta(e)}</span>{/if}
               </span>
               <span class="small faint">Archived</span>
             </a>

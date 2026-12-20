@@ -2,14 +2,17 @@
   import type { LoggedSet, SessionExercise } from '../model';
   import { formatWeight } from '../logic/training';
   import {
-    addSet, app, db, exercise, gym, lastSets, linkWithNext, moveBlock, removeExercise, removeSet,
-    setItemRest, setupNote, stepFor, startSetTimer, stopSetTimer, suggestionFor, toggleDone, unlink,
+    addSet, app, barOf, db, exercise, gym, kitOf, ladderOf, lastSets, linkWithNext, machinesFor, moveBlock, removeExercise, removeSet,
+    setExerciseKit, setItemMachine, setItemRest, setupNote, stepFor, startSetTimer, stopSetTimer, suggestionFor, toggleDone, unlink,
   } from '../store.svelte';
   import { isTimed } from '../model';
-  import { dropsText, seconds, setsSummary, setText } from '../format';
+  import { dropsText, kitLabel, seconds, setsSummary, setText } from '../format';
   import { formatRest } from '../logic/rest';
+  import { kitsFor } from '../logic/weights';
+  import MachinePicker from './MachinePicker.svelte';
   import RestPicker from './RestPicker.svelte';
   import Icon from './Icon.svelte';
+  import ExerciseName from './ExerciseName.svelte';
   import PlateStrip from './PlateStrip.svelte';
   import SetEditor from './SetEditor.svelte';
   import SetRow from './SetRow.svelte';
@@ -24,9 +27,32 @@
   const bodyweight = $derived(ex.equipment === 'bodyweight');
   const gymId = $derived(app.active?.gymId ?? app.gymId);
   const g = $derived(gym(gymId)!);
-  const note = $derived(ex.gymSpecific ? setupNote(ex.id, gymId) : undefined);
-  const previous = $derived(lastSets(ex, gymId) ?? []);
-  const suggestion = $derived(suggestionFor(item.plan, ex, gymId));
+  const setupText = $derived(ex.gymSpecific ? setupNote(ex.id, gymId) : undefined);
+  const machine = $derived(ex.gymSpecific ? machinesFor(ex.id, gymId).find((m) => m.id === item.machineId) : undefined);
+  // The machine's own note wins over the setup's.
+  const note = $derived(machine?.note || setupText);
+  // Bars and weight sets go with the equipment, gym-specific or not; kits are never machines or cables.
+  const kit = $derived(kitsFor(ex, g).length > 1 ? kitOf(ex, g) : undefined);
+  const kitText = $derived(kit ? kitLabel(kit) : '');
+  const bar = $derived(barOf(ex, g));
+  const ticked = $derived(item.sets.some((s) => s.done));
+  let pickOpen = $state(false);
+  let pickKind = $state<'machine' | 'kit'>('machine');
+
+  function openPick(kind: 'machine' | 'kit') {
+    pickKind = kind;
+    pickOpen = true;
+  }
+
+  function pick(id: string | undefined): boolean {
+    if (pickKind === 'machine') {
+      if (!setItemMachine(item, id)) return false;
+    } else if (id !== undefined) setExerciseKit(ex.id, gymId, id);
+    pickOpen = false;
+    return true;
+  }
+  const previous = $derived(lastSets(ex, gymId, item.machineId) ?? []);
+  const suggestion = $derived(suggestionFor(item.plan, ex, gymId, item.machineId));
   const warmups = $derived(item.sets.filter((s) => s.type === 'warmup'));
   const warmupsDone = $derived(warmups.length > 0 && warmups.every((s) => s.done));
   const plateWeight = $derived(
@@ -117,7 +143,7 @@
       {#if label}<span class="ss num" aria-hidden="true">{label}</span>{/if}
       <span class="done-mark" aria-hidden="true"><Icon name="check" size={16} /></span>
       <span class="fold-text">
-        <span class="h3 name">{ex.name}</span>
+        <span class="h3 name"><ExerciseName {ex} /></span>
         <span class="small muted num">{setsSummary(item.sets, ex) || 'Warmups only'}</span>
       </span>
       <Icon name="down" size={18} />
@@ -126,7 +152,7 @@
   <header class="head">
     {#if label}<span class="ss num" aria-label="Superset {label}">{label}</span>{/if}
     <div class="titles">
-      <a class="h3 name" href="#/exercises/{encodeURIComponent(ex.id)}">{ex.name}</a>
+      <a class="h3 name" href="#/exercises/{encodeURIComponent(ex.id)}"><ExerciseName {ex} /></a>
       <div class="meta small">
         <span>{schemeText()}</span>
         {#if !inSuperset}
@@ -143,8 +169,23 @@
     <button class="icon-btn" onclick={() => (menuOpen = true)} aria-label="Options for {ex.name}"><Icon name="menu" /></button>
   </header>
 
-  {#if note}
-    <p class="note small"><Icon name="pin" size={16} /><span>{note}</span></p>
+  {#if ex.gymSpecific}
+    <button class="gear small" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: ${machine?.name ?? 'unknown'}. Change`}>
+      <span class="gear-top">
+        <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />
+        <span class="gear-name">{machine?.name ?? 'Machine'}</span>
+        <Icon name="chevronDown" size={16} />
+      </span>
+      {#if note}<span class="gear-note muted">{note}</span>{/if}
+    </button>
+  {/if}
+  {#if kit}
+    <button class="gear small" onclick={() => openPick('kit')} aria-label={`Equipment for ${ex.name}: ${kitText}. Change`}>
+      <span class="gear-top">
+        <span class="gear-name">{kitText}</span>
+        <Icon name="chevronDown" size={16} />
+      </span>
+    </button>
   {/if}
 
   {#if suggestion}
@@ -158,8 +199,8 @@
     <p class="last small muted"><span class="faint">Last time</span> <span class="num">{lastText}</span></p>
   {/if}
 
-  {#if ex.equipment === 'barbell' && plateWeight > 0}
-    <PlateStrip weight={plateWeight} gym={g} />
+  {#if ex.equipment === 'barbell' && plateWeight > 0 && bar !== undefined}
+    <PlateStrip weight={plateWeight} gym={g} {bar} />
   {/if}
 
   <div class="sets">
@@ -176,7 +217,7 @@
     {#each item.sets as set (set.id)}
       {#if set.type !== 'warmup' || !warmupsDone || showWarmups}
         {@const d = describe(set)}
-        <SetRow {set} badge={d.badge} step={stepFor(ex, g)} {timed} {bodyweight}
+        <SetRow {set} badge={d.badge} ladder={ladderOf(ex, g, item.machineId)} fallbackStep={stepFor(ex, g)} {timed} {bodyweight}
           ontimer={() => (app.setTimer?.setId === set.id ? stopSetTimer(blockIndex, itemIndex, set) : startSetTimer(set))}
           ondone={() => toggleDone(blockIndex, itemIndex, set)}
           onedit={() => edit(set)} />
@@ -214,6 +255,11 @@
     </div>
     <button class="btn danger block" onclick={() => act(() => removeExercise(blockIndex, itemIndex))}><Icon name="trash" /> Remove exercise</button>
   </div>
+</Sheet>
+
+<Sheet bind:open={pickOpen} title={pickKind === 'machine' ? 'Machine' : 'Equipment'} subtitle={ex.name}>
+  <MachinePicker {ex} {gymId} kind={pickKind} selected={pickKind === 'machine' ? item.machineId : kit?.id}
+    locked={pickKind === 'machine' && ticked} onpick={pick} />
 </Sheet>
 
 <Sheet bind:open={restOpen} title="Rest timer">
@@ -280,8 +326,14 @@
   .rest :global(svg) { color: var(--chalk-faint); }
   .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .rest-form { gap: 20px; }
-  .note { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--chalk-dim); }
-  .note :global(svg) { flex: none; margin-top: 1px; color: var(--chalk-faint); }
+  .gear {
+    display: grid; align-content: center; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px;
+    border: 0; border-radius: var(--r-sm); background: var(--iron-2); color: var(--chalk-dim); text-align: left;
+  }
+  .gear :global(svg) { flex: none; color: var(--chalk-faint); }
+  .gear-name { color: var(--chalk); font-weight: 600; }
+  .gear-top { display: flex; align-items: center; gap: 6px; }
+  .gear-note { overflow-wrap: anywhere; }
   .suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; }
   .target { font-size: 1rem; font-weight: 600; color: var(--ink-yellow); }
   .sets { display: grid; gap: 2px; }

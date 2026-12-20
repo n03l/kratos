@@ -2,9 +2,9 @@
   import type { Gym } from '../model';
   import { formatWeight, plateLoad } from '../logic/training';
 
-  let { weight, gym }: { weight: number; gym: Gym } = $props();
+  let { weight, gym, bar }: { weight: number; gym: Gym; bar: number } = $props();
 
-  const load = $derived(plateLoad(weight, gym.bar, gym.plates));
+  const load = $derived(plateLoad(weight, bar, gym.plates));
 
   // Competition colours: 25 red, 20 blue, 15 yellow, 10 green, 5 white; change plates follow the same order.
   const style: Record<string, { c: string; h: number; w: number }> = {
@@ -33,7 +33,7 @@
   </div>
   <p class="label">
     <span class="num">{load.perSide.length ? load.perSide.map(formatWeight).join(' + ') : 'Empty bar'}</span>
-    <span class="faint">{load.perSide.length ? 'per side' : ''} on a {formatWeight(gym.bar)} kg bar</span>
+    <span class="faint">{load.perSide.length ? 'per side' : ''} on a {formatWeight(bar)} kg bar</span>
   </p>
   {#if load.leftover > 0}
     <p class="warn small">{gym.name} plates can't make the last {formatWeight(load.leftover)} kg.</p>

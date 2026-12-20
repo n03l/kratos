@@ -13,3 +13,26 @@ export function cleanText(text: string, max: number, fallback: string): string {
   const t = text.trim().replace(/\s+/g, ' ').slice(0, max).trim();
   return t || fallback;
 }
+
+/**
+ * The most of each list that loads. Anything that adds to stored data (imports, store functions) must stay
+ * within these, or the next start finds the data unreadable.
+ */
+export const LIMITS = {
+  gyms: 50, exercises: 2000, setups: 20000, routines: 500, sessions: 20000, body: 20000,
+  /** Per workout or routine. */
+  blocks: 100,
+  /** Exercises per block (a superset). */
+  items: 10,
+  /** Sets per exercise in a workout. */
+  sets: 100,
+  /** Equipment per gym. */
+  kits: 20,
+  /** Machines per gym setup. */
+  machines: 12,
+  /** Weights in one kit's or machine's list. */
+  weights: 300,
+} as const;
+
+/** The longest gym, kit or machine name. */
+export const NAME_MAX = 40;

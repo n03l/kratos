@@ -1,5 +1,5 @@
 import type { Exercise, LoggedSet, Session } from '../model';
-import { e1rm, historyIndex, workSets, type HistoryEntry } from './training';
+import { e1rm, historyIndex, workSets, type HistoryEntry, type MachineFilter } from './training';
 import { seconds, setText } from '../format';
 
 /**
@@ -12,6 +12,8 @@ export type RecordKind = 'e1rm' | 'hold' | 'reps' | 'added';
 
 export interface Record {
   exerciseId: string;
+  /** The machine it was set on (gym-specific exercises); missing = Unknown or not applicable. */
+  machineId?: string;
   set: LoggedSet;
   kind: RecordKind;
   value: number;
@@ -46,10 +48,10 @@ interface RunningBest {
 // Per history list (rebuilt whenever workouts change), so years of history are scanned once, not per workout.
 const runningBests = new WeakMap<HistoryEntry[], Map<string, RunningBest>>();
 
-function runningBest(list: HistoryEntry[], kind: RecordKind, gymId: string | null): RunningBest {
+function runningBest(list: HistoryEntry[], kind: RecordKind, gymId: string | null, machine: MachineFilter): RunningBest {
   let cache = runningBests.get(list);
   if (!cache) runningBests.set(list, (cache = new Map()));
-  const key = `${kind}\n${gymId ?? ''}`;
+  const key = `${kind}\n${gymId ?? ''}\n${machine === undefined ? '*' : machine === null ? '' : `m${machine}`}`;
   let rb = cache.get(key);
   if (rb) return rb;
   rb = { at: [], best: [] };
@@ -58,6 +60,7 @@ function runningBest(list: HistoryEntry[], kind: RecordKind, gymId: string | nul
   for (let i = list.length - 1; i >= 0; i--) {
     const h = list[i];
     if (gymId !== null && h.session.gymId !== gymId) continue;
+    if (machine !== undefined && (h.entry.machineId ?? null) !== machine) continue;
     best = Math.max(best, bestOf(h.entry.sets, kind)?.value ?? 0);
     rb.at.push(h.session.startedAt);
     rb.best.push(best);
@@ -86,25 +89,30 @@ export function sessionRecords(
   session: Session, sessions: Session[], exercises: Exercise[], index: Map<string, HistoryEntry[]> = historyIndex(sessions),
 ): Record[] {
   const out: Record[] = [];
-  // An exercise logged twice in one workout counts once, with all its sets.
-  const setsByExercise = new Map<string, LoggedSet[]>();
+  // An exercise logged twice in one workout counts once, with all its sets (once per machine for gym-specific ones).
+  const groups = new Map<string, { exerciseId: string; machine: MachineFilter; sets: LoggedSet[] }>();
   for (const item of session.blocks.flatMap((b) => b.items)) {
-    setsByExercise.set(item.exerciseId, [...(setsByExercise.get(item.exerciseId) ?? []), ...item.sets]);
-  }
-  for (const [exerciseId, sets] of setsByExercise) {
-    const ex = exercises.find((e) => e.id === exerciseId);
+    const ex = exercises.find((e) => e.id === item.exerciseId);
     if (!ex) continue;
+    const machine = ex.gymSpecific ? item.machineId ?? null : undefined;
+    const key = `${item.exerciseId}\n${machine ?? ''}`;
+    const g = groups.get(key);
+    if (g) g.sets.push(...item.sets);
+    else groups.set(key, { exerciseId: item.exerciseId, machine, sets: [...item.sets] });
+  }
+  for (const { exerciseId, machine, sets } of groups.values()) {
+    const ex = exercises.find((e) => e.id === exerciseId)!;
     const list = index.get(ex.id) ?? [];
     const gymId = ex.gymSpecific ? session.gymId : null;
     for (const kind of recordKinds(ex)) {
-      const rb = runningBest(list, kind, gymId);
+      const rb = runningBest(list, kind, gymId, machine);
       const i = lastBefore(rb.at, session.startedAt);
       if (i < 0) break;
       const now = bestOf(sets, kind);
       if (!now) continue;
       const previousBest = rb.best[i];
       if (now.value > previousBest) {
-        out.push({ exerciseId: ex.id, set: now.set, kind, value: now.value, previousBest });
+        out.push({ exerciseId: ex.id, ...(machine ? { machineId: machine } : {}), set: now.set, kind, value: now.value, previousBest });
         break;
       }
     }

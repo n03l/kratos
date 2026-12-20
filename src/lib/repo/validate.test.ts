@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SNAPSHOT_VERSION } from '../model';
 import { seed } from './mock';
 import { starter } from './starter';
-import { ImportError, parseBackup, parseExport, parseSession } from './validate';
+import { ImportError, LIMITS, parseBackup, parseDraft, parseExport, parseSession } from './validate';
 
 const roundTrip = (s: unknown) => parseBackup(JSON.stringify(s));
 
@@ -11,6 +11,18 @@ describe('parseBackup', () => {
     const sample = seed(new Date('2026-10-26T12:00:00Z'));
     expect(roundTrip(sample)).toEqual(JSON.parse(JSON.stringify(sample)));
     expect(roundTrip(starter())).toEqual(starter());
+  });
+
+  it('sample data has equipment, two cable machines and Unknown history', () => {
+    const s = roundTrip(seed(new Date('2026-10-26T12:00:00Z')));
+    const iron = s.gyms.find((g) => g.id === 'iron')!;
+    expect(iron.kits.map((k) => k.name)).toEqual(['Barbell', 'EZ bar', 'Dumbbells']);
+    expect(iron.kits[2].weights).toContain(12.5);
+    const setup = s.setups.find((x) => x.gymId === 'iron' && x.exerciseId === 'pulldown')!;
+    expect(setup.machines?.map((m) => m.name)).toEqual(['Cable 1', 'Cable 2']);
+    const used = new Set(s.sessions.filter((x) => x.gymId === 'iron')
+      .flatMap((x) => x.blocks.flatMap((b) => b.items.filter((i) => i.exerciseId === 'pulldown').map((i) => i.machineId))));
+    expect(used).toEqual(new Set([undefined, 'cable1', 'cable2']));
   });
 
   it('never copies unknown keys, including __proto__', () => {
@@ -103,9 +115,9 @@ describe('parseBackup', () => {
   });
 
   it('names the path of a bad value', () => {
-    const s = starter() as unknown as { gyms: { bar: unknown }[] };
-    s.gyms[0].bar = '20';
-    expect(() => roundTrip(s)).toThrow(new ImportError('gyms[0].bar: expected a number'));
+    const s = starter() as unknown as { gyms: { stackIncrement: unknown }[] };
+    s.gyms[0].stackIncrement = '5';
+    expect(() => roundTrip(s)).toThrow(new ImportError('gyms[0].stackIncrement: expected a number'));
   });
 
   it('rejects broken references, duplicates and unknown enum values', () => {
@@ -125,7 +137,7 @@ describe('parseBackup', () => {
   it('rejects non-JSON, non-objects, non-finite numbers and newer versions', () => {
     expect(() => parseBackup('<html>')).toThrow('not valid JSON');
     expect(() => parseBackup('[]')).toThrow('file: expected an object');
-    expect(() => parseBackup(JSON.stringify(starter()).replace('"bar":20', '"bar":1e999'))).toThrow('gyms[0].bar: expected a number');
+    expect(() => parseBackup(JSON.stringify(starter()).replace('"stackIncrement":5', '"stackIncrement":1e999'))).toThrow('gyms[0].stackIncrement: expected a number');
     expect(() => roundTrip({ ...starter(), version: 99 })).toThrow('newer version');
   });
 });
@@ -253,5 +265,130 @@ describe('parseSession', () => {
     const many = structuredClone(snap.sessions[0]);
     many.blocks[0].items[0].sets = Array.from({ length: 101 }, (_, i) => ({ id: `s${i}`, type: 'working', weight: 20, reps: 5, done: true }));
     expect(() => parseSession(many, snap)).toThrow('more than 100 entries');
+  });
+});
+
+describe('gym equipment and machines (snapshot 7)', () => {
+  const at = new Date('2026-10-26T12:00:00Z');
+  const raw = <T>(x: T) => JSON.parse(JSON.stringify(x));
+
+  it('turns the bar of a version 6 gym into a Barbell kit', () => {
+    const s = raw(starter());
+    s.version = 6;
+    delete s.gyms[0].kits;
+    s.gyms[0].bar = 15;
+    const back = roundTrip(s);
+    expect(back.version).toBe(7);
+    expect(back.gyms[0].kits).toEqual([{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 15, weights: [] }]);
+    expect(Object.hasOwn(back.gyms[0], 'bar')).toBe(false);
+    delete s.gyms[0].bar;
+    expect(roundTrip(s).gyms[0].kits[0].bar).toBe(20);
+    s.gyms[0].bar = '20';
+    expect(() => roundTrip(s)).toThrow('gyms[0].bar: expected a number');
+  });
+
+  it('normalises kit weights, ids and names and never copies unknown keys', () => {
+    const s = raw(starter());
+    s.gyms[0].kits = [
+      // NaN reaches the file as null (JSON has no NaN).
+      { id: 'db', name: 'Dumbbells', equipment: 'dumbbell', weights: [5, 'x', NaN, 5, -2, 3000, 2.004] },
+      JSON.parse('{"id":"db","name":"EZ bar","equipment":"barbell","bar":10,"weights":[],"__proto__":{"polluted":true},"extra":1}'),
+      { id: 'ez2', name: 'ez BAR', equipment: 'barbell', bar: 7, weights: Array.from({ length: 10_000 }, (_, i) => i + 1) },
+    ];
+    const kits = roundTrip(s).gyms[0].kits;
+    expect(kits[0].weights).toEqual([2, 5]);
+    expect(kits[1].id).not.toBe('db');
+    expect(kits[1].name).toBe('EZ bar');
+    expect(Object.hasOwn(kits[1], 'extra')).toBe(false);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(kits[2].name).toBe('ez BAR 2');
+    expect(kits[2].weights).toHaveLength(300);
+    s.gyms[0].kits = [{ id: 'k', name: 'K', equipment: 'cable', weights: [] }];
+    expect(() => roundTrip(s)).toThrow(/gyms\[0\]\.kits\[0\]\.equipment/);
+  });
+
+  it('normalises machines like kits', () => {
+    const s = raw(starter());
+    s.setups = [{
+      gymId: 'gym', exerciseId: 'squat', note: '',
+      machines: [
+        { id: 'm', name: 'Plate-loaded', note: 'left one', weights: [61.3, 59, 59] },
+        { id: 'm', name: 'plate-loaded', weights: [] },
+      ],
+    }];
+    const [a, b] = roundTrip(s).setups[0].machines!;
+    expect(a).toEqual({ id: 'm', name: 'Plate-loaded', note: 'left one', weights: [59, 61.3] });
+    expect(b.id).not.toBe('m');
+    expect(b.name).toBe('plate-loaded 2');
+  });
+
+  it('keeps the name of a de-duplicated kit within 40 characters', () => {
+    const s = raw(starter());
+    const long = 'x'.repeat(40);
+    s.gyms[0].kits = [{ id: 'a', name: long, equipment: 'other', weights: [] }, { id: 'b', name: long, equipment: 'other', weights: [] }];
+    const kits = roundTrip(s).gyms[0].kits;
+    expect(kits[1].name.length).toBeLessThanOrEqual(40);
+    expect(kits[1].name).not.toBe(kits[0].name);
+    expect(roundTrip(roundTrip(s)).gyms[0].kits).toEqual(kits);
+  });
+
+  it('removes a kitId that is missing or for other equipment', () => {
+    const s = raw(starter());
+    s.gyms[0].kits.push({ id: 'db', name: 'Dumbbells', equipment: 'dumbbell', weights: [2, 4] });
+    s.setups = [
+      { gymId: 'gym', exerciseId: 'squat', note: '', kitId: 'barbell' },
+      { gymId: 'gym', exerciseId: 'bench', note: '', kitId: 'nope' },
+      { gymId: 'gym', exerciseId: 'incdb', note: '', kitId: 'barbell' },
+    ];
+    const setups = roundTrip(s).setups;
+    expect(setups[0].kitId).toBe('barbell');
+    expect(Object.hasOwn(setups[1], 'kitId')).toBe(false);
+    expect(Object.hasOwn(setups[2], 'kitId')).toBe(false);
+    expect(Object.hasOwn(parseExport(JSON.stringify(s)).setups[1], 'kitId')).toBe(false);
+  });
+
+  it('removes a machineId that is not in the setup for the exercise at the workout gym', () => {
+    const snap = raw(seed(at));
+    const session = snap.sessions[0];
+    const item = session.blocks[0].items[0];
+    snap.setups = snap.setups.filter((x: { exerciseId: string; gymId: string }) => !(x.exerciseId === item.exerciseId && x.gymId === session.gymId));
+    snap.setups.push({ gymId: session.gymId, exerciseId: item.exerciseId, note: '', machines: [{ id: 'm1', name: 'Left', weights: [] }] });
+    item.machineId = 'm1';
+    const second = session.blocks[1].items[0];
+    second.machineId = 'ghost';
+    const back = roundTrip(snap).sessions.find((x) => x.id === session.id)!;
+    expect(back.blocks[0].items[0].machineId).toBe('m1');
+    expect(Object.hasOwn(back.blocks[1].items[0], 'machineId')).toBe(false);
+    expect(Object.hasOwn(parseExport(JSON.stringify(snap)).sessions.find((x) => x.id === session.id)!.blocks[1].items[0], 'machineId')).toBe(false);
+  });
+
+  it('drops a dangling machineId from a finished workout and from the draft', () => {
+    const snap = seed(at);
+    const s = raw(snap.sessions[0]);
+    s.blocks[0].items[0].machineId = 'ghost';
+    expect(Object.hasOwn(parseSession(s, snap).blocks[0].items[0], 'machineId')).toBe(false);
+    const draft = parseDraft({ session: s, rest: null }, snap)!;
+    expect(Object.hasOwn(draft.session.blocks[0].items[0], 'machineId')).toBe(false);
+    snap.setups.push({ gymId: s.gymId, exerciseId: s.blocks[0].items[0].exerciseId, note: '', machines: [{ id: 'ghost', name: 'Ghost', weights: [] }] });
+    snap.setups.unshift(...snap.setups.splice(-1));
+    expect(parseSession(s, snap).blocks[0].items[0].machineId).toBe('ghost');
+  });
+
+  it('round-trips data at the limits unchanged', () => {
+    const snap = seed(at);
+    const weights = Array.from({ length: LIMITS.weights }, (_, i) => (i + 1) * 0.5);
+    snap.gyms[0].kits = Array.from({ length: LIMITS.kits }, (_, i) => ({
+      id: `k${i}`, name: `Kit ${i}`, equipment: 'dumbbell' as const, weights,
+    }));
+    const ex = snap.exercises.find((e) => e.gymSpecific)!;
+    snap.setups = snap.setups.filter((x) => !(x.exerciseId === ex.id && x.gymId === snap.gyms[0].id));
+    snap.setups.push({
+      gymId: snap.gyms[0].id, exerciseId: ex.id, note: '',
+      machines: Array.from({ length: LIMITS.machines }, (_, i) => ({ id: `m${i}`, name: `Machine ${i}`, weights })),
+    });
+    expect(roundTrip(snap)).toEqual(raw(snap));
+    const over = raw(snap);
+    over.gyms[0].kits.push({ id: 'more', name: 'More', equipment: 'other', weights: [] });
+    expect(roundTrip(over).gyms[0].kits).toHaveLength(LIMITS.kits);
   });
 });

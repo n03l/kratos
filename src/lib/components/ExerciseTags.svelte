@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { equipmentIcon } from '../format';
+  import Icon from './Icon.svelte';
   import { MUSCLES, type Equipment, type Muscle } from '../model';
 
   const EQUIPMENT: Equipment[] = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'other'];
@@ -18,7 +20,7 @@
   <legend class="small muted">Equipment</legend>
   <div class="wrap">
     {#each EQUIPMENT as eq (eq)}
-      <button type="button" class="chip cap" aria-pressed={equipment === eq} onclick={() => onequipment(eq)}>{eq}</button>
+      <button type="button" class="chip cap" aria-pressed={equipment === eq} onclick={() => onequipment(eq)}><Icon name={equipmentIcon(eq)} size={16} />{eq}</button>
     {/each}
   </div>
 </fieldset>

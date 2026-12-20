@@ -1,11 +1,10 @@
 import type {
-  Exercise, Gym, GymSetup, LoggedSet, PlannedExercise, Session, SessionExercise,
+  Exercise, Gym, LoggedSet, PlannedExercise, Session, SessionExercise,
 } from '../model';
-import { isGymSpecificEquipment } from '../model';
 import { newestFirst } from '../repo/validate';
+import { MAX_KG, incrementFor, snapWeight, stepWeight, type Ladder } from './weights';
 
-/** The heaviest weight a set may have (see validate.ts). */
-export const MAX_KG = 2000;
+export { MAX_KG, incrementFor } from './weights';
 
 /** Estimated one-rep max (Epley). Returns 0 for sets that say little about strength. */
 export function e1rm(weight: number, reps: number): number {
@@ -28,20 +27,18 @@ export function stepValue(value: number, step: number, dir: 1 | -1): number {
   return Math.max(0, Math.round(k * step * 100) / 100);
 }
 
-/** Weight for a drop set: `pct` percent lighter on the step grid, and always lighter than `from` (never below 0). */
-export function dropWeight(from: number, pct: number, step: number): number {
-  if (from <= 0) return 0;
-  const w = roundTo(from * (1 - pct / 100), step);
-  return Math.max(0, Math.round((w < from ? w : from - Math.max(step, 0.5)) * 100) / 100);
+/** The ladder value closest to `value` (a tie goes up), so 64 on a 2.5 grid is 65 rather than 62.5. */
+function nearest(value: number, ladder: Ladder): number {
+  const lo = snapWeight(value, ladder, 'down');
+  const hi = snapWeight(value, ladder, 'up');
+  return value - lo < hi - value ? lo : hi;
 }
 
-/** Smallest jump available for an exercise at a gym; machines and cables can set their own in the gym setup. */
-export function incrementFor(ex: Exercise, gym: Gym, setup?: Pick<GymSetup, 'increment'>): number {
-  if (ex.equipment === 'barbell') return gym.plates.length ? 2 * Math.min(...gym.plates) : 2.5;
-  if (ex.equipment === 'dumbbell') return 2;
-  if (ex.equipment === 'bodyweight') return 2.5;
-  if (isGymSpecificEquipment(ex.equipment) && setup?.increment) return setup.increment;
-  return gym.stackIncrement;
+/** Weight for a drop set: `pct` percent lighter on the ladder, and always lighter than `from` (never below 0). */
+export function dropWeight(from: number, pct: number, ladder: Ladder): number {
+  if (from <= 0) return 0;
+  const w = nearest(from * (1 - pct / 100), ladder);
+  return w < from ? w : snapWeight(from, ladder, 'below');
 }
 
 export interface WarmupStep {
@@ -49,19 +46,29 @@ export interface WarmupStep {
   reps: number;
 }
 
-/** Ramp-up sets towards the first working weight. */
-export function warmupSets(ex: Exercise, gym: Gym, working: number, step = incrementFor(ex, gym)): WarmupStep[] {
+/**
+ * Ramp-up sets towards the first working weight; `bar` is the weight of the bar barbell lifts start from (undefined
+ * for fixed barbells).
+ */
+export function warmupSets(ex: Exercise, working: number, ladder: Ladder, bar: number | undefined): WarmupStep[] {
   if (working <= 0 || ex.equipment === 'bodyweight' || ex.measure === 'time') return [];
   const ramp: [number, number][] =
     ex.equipment === 'barbell'
       ? [[0.4, 8], [0.6, 5], [0.8, 3]]
       : [[0.5, 10], [0.75, 5]];
+  // A loaded bar starts empty; fixed barbells (no bar) warm up along their list like dumbbells.
+  const loaded = ex.equipment === 'barbell' && bar !== undefined;
   const out: WarmupStep[] = [];
-  if (ex.equipment === 'barbell' && working > gym.bar * 1.5) out.push({ weight: gym.bar, reps: 10 });
+  if (loaded && working > bar * 1.5) out.push({ weight: bar, reps: 10 });
+  // Lightest weight worth a warmup: the bar, the lowest value on the ladder, or one step.
+  const floor = loaded ? bar
+    : ladder.kind === 'list' ? (ladder.weights[0] ?? 0)
+    : ladder.from > 0 ? ladder.from : ladder.step;
   for (const [pct, reps] of ramp) {
-    const w = roundTo(working * pct, step);
+    // A ladder that starts at the bar would round a too-light share up to it.
+    if (working * pct < floor - 1e-9 && loaded) continue;
+    const w = nearest(working * pct, ladder);
     const last = out.at(-1)?.weight ?? 0;
-    const floor = ex.equipment === 'barbell' ? gym.bar : step;
     if (w >= working || w <= last || w < floor) continue;
     out.push({ weight: w, reps });
   }
@@ -114,12 +121,20 @@ export function historyIndex(sessions: Session[]): Map<string, HistoryEntry[]> {
   return index;
 }
 
-/** Sessions containing an exercise, newest first; restricted to one gym when `gymId` is given. */
+/** Which machine's entries to keep: undefined = all, null = Unknown (none chosen), a string = that machine. */
+export type MachineFilter = undefined | null | string;
+
+/**
+ * Sessions containing an exercise, newest first; restricted to one gym when `gymId` is given. For a gym-specific
+ * exercise at a gym, `machine` narrows it to one machine (an entry without one counts as Unknown).
+ */
 export function exerciseHistory(
-  sessions: Session[], ex: Exercise, gymId: string | null, index = historyIndex(sessions),
+  sessions: Session[], ex: Exercise, gymId: string | null, index = historyIndex(sessions), machine?: MachineFilter,
 ): HistoryEntry[] {
-  const all = index.get(ex.id) ?? [];
-  return gymId ? all.filter((h) => h.session.gymId === gymId) : all;
+  let list = index.get(ex.id) ?? [];
+  if (gymId) list = list.filter((h) => h.session.gymId === gymId);
+  if (ex.gymSpecific && gymId && machine !== undefined) list = list.filter((h) => (h.entry.machineId ?? null) === machine);
+  return list;
 }
 
 export const workSets = (sets: LoggedSet[]) =>
@@ -152,7 +167,7 @@ export const amount = (s: LoggedSet) => (s.durationSec !== undefined && s.reps =
  * Linear: add weight whenever every set reached the bottom of the range.
  */
 export function suggestNext(
-  plan: PlannedExercise, last: LoggedSet[] | undefined, increment: number,
+  plan: PlannedExercise, last: LoggedSet[] | undefined, ladder: Ladder, fallbackStep: number,
 ): Suggestion | null {
   const scheme = plan.scheme;
   const timed = scheme.kind === 'timed';
@@ -168,8 +183,11 @@ export function suggestNext(
   const top = Math.max(...main.map((s) => s.weight));
   const atTop = main.filter((s) => s.weight === top);
   const lowest = Math.min(...atTop.map(amount));
-  const inc = plan.progression.kind === 'none' ? 0 : plan.progression.increment || increment;
-  const up = Math.min(MAX_KG, top + inc);
+  const inc = plan.progression.kind === 'none' ? 0 : plan.progression.increment;
+  // An explicit increment lands on the next loadable weight; none means one step up the ladder.
+  let up = inc > 0 ? snapWeight(top + inc, ladder, 'up') : stepWeight(top, ladder, 1, fallbackStep);
+  if (up <= top) up = stepWeight(top, ladder, 1, fallbackStep);
+  up = Math.min(MAX_KG, up);
 
   switch (plan.progression.kind) {
     case 'double':

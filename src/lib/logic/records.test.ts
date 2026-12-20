@@ -12,6 +12,38 @@ const plank: Exercise = { id: 'plank', name: 'Plank', muscles: ['core'], equipme
 const pullup: Exercise = { id: 'pullup', name: 'Pull-up', muscles: ['back'], equipment: 'bodyweight', gymSpecific: false };
 const bench: Exercise = { id: 'bench', name: 'Bench press (barbell)', muscles: ['chest'], equipment: 'barbell', gymSpecific: false };
 
+describe('sessionRecords by machine', () => {
+  const press: Exercise = { id: 'lp', name: 'Leg press', muscles: ['quads'], equipment: 'machine', gymSpecific: true };
+  const on = (id: string, day: string, weight: number, machineId?: string): Session =>
+    ({ id, name: 'x', startedAt: day, durationMin: 30, gymId: 'g', blocks: [{ id: 'b', items: [{ exerciseId: 'lp', sets: [set(weight, 8)], ...(machineId ? { machineId } : {}) }] }] });
+
+  it('judges a switch of machine against that machine only', () => {
+    const a = on('1', '2026-01-01', 12.5, 'A');
+    const b1 = on('2', '2026-01-08', 27.5, 'B');
+    expect(sessionRecords(b1, [b1, a], [press])).toEqual([]);
+    const b2 = on('3', '2026-01-15', 30, 'B');
+    const [r] = sessionRecords(b2, [b2, b1, a], [press]);
+    expect(r.machineId).toBe('B');
+  });
+
+  it('never counts Unknown entries towards a machine', () => {
+    const unknown = on('1', '2026-01-01', 100);
+    const a1 = on('2', '2026-01-08', 20, 'A');
+    expect(sessionRecords(a1, [a1, unknown], [press])).toEqual([]);
+    const a2 = on('3', '2026-01-15', 22.5, 'A');
+    expect(sessionRecords(a2, [a2, a1, unknown], [press])[0].machineId).toBe('A');
+  });
+
+  it('gives one record per machine when an exercise is logged on two', () => {
+    const past = { ...on('1', '2026-01-01', 20, 'A'), blocks: [{ id: 'b', items: [
+      { exerciseId: 'lp', machineId: 'A', sets: [set(20, 8)] }, { exerciseId: 'lp', machineId: 'B', sets: [set(40, 8)] }] }] };
+    const now = { ...on('2', '2026-01-08', 0), blocks: [{ id: 'b', items: [
+      { exerciseId: 'lp', machineId: 'A', sets: [set(25, 8)] }, { exerciseId: 'lp', machineId: 'B', sets: [set(35, 8)] }] }] };
+    const rs = sessionRecords(now, [now, past], [press]);
+    expect(rs.map((r) => r.machineId)).toEqual(['A']);
+  });
+});
+
 describe('sessionRecords', () => {
   it('uses the longest hold for timed exercises', () => {
     const old = session('1', '2026-01-01', 'plank', [set(0, 0, 60)]);

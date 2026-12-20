@@ -1,13 +1,14 @@
 <script lang="ts">
   import ExerciseCard from '../lib/components/ExerciseCard.svelte';
   import ExercisePicker from '../lib/components/ExercisePicker.svelte';
+  import ExerciseName from '../lib/components/ExerciseName.svelte';
   import GymChip from '../lib/components/GymChip.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
   import RestPicker from '../lib/components/RestPicker.svelte';
   import {
     addExercise, app, db, discardWorkout, exercise, finishWorkout, gym, gymColor, logUnticked, renameWorkout, setBlockRest, startRest,
-    switchGym, undoRemoveExercise, unloggedSets,
+    undoRemoveExercise, unloggedSets,
   } from '../lib/store.svelte';
   import { formatRest, itemRest } from '../lib/logic/rest';
   import type { SessionBlock } from '../lib/model';
@@ -18,6 +19,7 @@
   let picking = $state(false);
   let menuOpen = $state(false);
   let gymOpen = $state(false);
+  let gymChip = $state<ReturnType<typeof GymChip>>();
   let renaming = $state(false);
   let draftName = $state('');
   let finishing = $state(false);
@@ -143,7 +145,7 @@
           <button class="icon-btn" onclick={() => (app.gymNotice = null)} aria-label="Dismiss"><Icon name="close" size={18} /></button>
           <div class="notice-actions">
             {#if app.gymNotice.undoGymId}
-              <button class="btn sm ghost" onclick={() => { switchGym(app.gymNotice!.undoGymId!); app.gymNotice = null; }}>
+              <button class="btn sm ghost" onclick={() => gymChip?.choose(app.gymNotice!.undoGymId!)}>
                 Use {gym(app.gymNotice.undoGymId)?.name}
               </button>
             {:else}
@@ -184,7 +186,7 @@
   </section>
 
   <ExercisePicker bind:open={picking} onpick={addExercise} />
-  <GymChip chip={false} bind:open={gymOpen} />
+  <GymChip bind:this={gymChip} chip={false} bind:open={gymOpen} />
 
   <Sheet bind:open={menuOpen} title="Workout options">
     <ul class="list options">
@@ -219,7 +221,8 @@
         <p class="muted">{doneCount} {doneCount === 1 ? 'set' : 'sets'} logged. {unloggedCount} {unloggedCount === 1 ? 'set isn’t' : 'sets aren’t'} ticked:</p>
         <ul class="unticked">
           {#each unlogged as u (u.item)}
-            <li><span>{exercise(u.item.exerciseId)?.name ?? 'Exercise'}</span><span class="num muted">{u.sets.length} {u.sets.length === 1 ? 'set' : 'sets'}</span></li>
+            {@const ue = exercise(u.item.exerciseId)}
+            <li><span>{#if ue}<ExerciseName ex={ue} />{:else}Exercise{/if}</span><span class="num muted">{u.sets.length} {u.sets.length === 1 ? 'set' : 'sets'}</span></li>
           {/each}
         </ul>
       {:else}

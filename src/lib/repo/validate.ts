@@ -1,10 +1,14 @@
 import {
   GYM_COLORS, MUSCLES, SNAPSHOT_VERSION, isGymSpecificEquipment,
-  type BodyEntry, type Draft, type Equipment, type ExportFile, type Exercise, type Gym, type GymSetup, type LoggedSet, type PlannedBlock,
+  type BodyEntry, type Draft, type Equipment, type ExportFile, type Exercise, type Gym, type GymSetup, type Kit, type KitEquipment,
+  type LoggedSet, type Machine, type PlannedBlock,
   type PlannedExercise, type Progression, type RestTimer, type Routine, type Session, type SessionBlock, type SessionExercise,
   type SetScheme, type SetType, type Settings, type Snapshot,
 } from '../model';
 import { uid } from '../id';
+import { LIMITS, NAME_MAX } from '../logic/limits';
+import { cleanWeights } from '../logic/weights';
+import { uniqueName } from '../logic/machines';
 
 /**
  * Validation for imported backups. The file is untrusted: every object is rebuilt from known fields only
@@ -65,25 +69,72 @@ function arr<T>(v: unknown, path: string, max: number, each: (x: unknown, p: str
 
 const opt = <T>(v: unknown, f: (x: unknown) => T): T | undefined => (v === undefined || v === null ? undefined : f(v));
 
-/**
- * The most of each list that loads. Anything that adds to stored data (imports, store functions) must stay
- * within these, or the next start finds the data unreadable.
- */
-export const LIMITS = {
-  gyms: 50, exercises: 2000, setups: 20000, routines: 500, sessions: 20000, body: 20000,
-  /** Per workout or routine. */
-  blocks: 100,
-  /** Exercises per block (a superset). */
-  items: 10,
-  /** Sets per exercise in a workout. */
-  sets: 100,
-} as const;
+export { LIMITS };
 
 const KG = 2000;
 const REST = 3600;
 const EQUIPMENT: readonly Equipment[] = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'other'];
 const SET_TYPES: readonly SetType[] = ['warmup', 'working', 'myo', 'mini', 'drop'];
 const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+const KIT_EQUIPMENT: readonly KitEquipment[] = ['barbell', 'dumbbell', 'other'];
+const NAME = NAME_MAX;
+
+/**
+ * A list that loads even when it is too long: the first `max` entries are kept. Used for lists the app grows by
+ * itself (weights learned from workouts) and for which dropping the tail loses little.
+ */
+function capped<T>(v: unknown, path: string, max: number, each: (x: unknown, p: string) => T): T[] {
+  if (!Array.isArray(v)) fail(path, 'expected a list');
+  return (v as unknown[]).slice(0, max).map((x, i) => each(x, `${path}[${i}]`));
+}
+
+/** Weights are normalised, never rejected: non-numbers and out-of-range values are dropped, the rest sorted. */
+const weightList = (v: unknown): number[] => (Array.isArray(v) ? cleanWeights(v, LIMITS.weights) : []);
+
+/**
+ * Kit and machine ids and names must be unique within their list (ids are keys on screen, names are how people
+ * tell them apart). Repeats get a fresh id and a numbered name ("EZ bar 2"), compared ignoring case.
+ */
+function uniqueNamed<T extends { id: string; name: string }>(list: T[]): T[] {
+  const ids = new Set<string>();
+  const names: string[] = [];
+  for (const x of list) {
+    if (ids.has(x.id)) x.id = uid();
+    ids.add(x.id);
+    x.name = uniqueName(x.name, names);
+    names.push(x.name);
+  }
+  return list;
+}
+
+function kit(v: unknown, p: string): Kit {
+  const o = obj(v, p);
+  return {
+    id: id(get(o, 'id'), `${p}.id`),
+    name: str(get(o, 'name'), `${p}.name`, NAME, 1),
+    equipment: oneOf(get(o, 'equipment'), KIT_EQUIPMENT, `${p}.equipment`),
+    bar: opt(get(o, 'bar'), (x) => num(x, `${p}.bar`, 0, 100)),
+    weights: weightList(get(o, 'weights')),
+  };
+}
+
+function machine(v: unknown, p: string): Machine {
+  const o = obj(v, p);
+  return {
+    id: id(get(o, 'id'), `${p}.id`),
+    name: str(get(o, 'name'), `${p}.name`, NAME, 1),
+    note: opt(get(o, 'note'), (x) => str(x, `${p}.note`, 200)),
+    weights: weightList(get(o, 'weights')),
+  };
+}
+
+/** Before snapshot 7 a gym had one bar weight; it becomes the gym's Barbell. */
+function kits(o: Obj, p: string): Kit[] {
+  const raw = get(o, 'kits');
+  if (raw !== undefined) return uniqueNamed(capped(raw, `${p}.kits`, LIMITS.kits, kit));
+  const bar = opt(get(o, 'bar'), (x) => num(x, `${p}.bar`, 0, 100)) ?? 20;
+  return [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar, weights: [] }];
+}
 
 function gym(v: unknown, p: string): Gym {
   const o = obj(v, p);
@@ -91,7 +142,7 @@ function gym(v: unknown, p: string): Gym {
     id: id(get(o, 'id'), `${p}.id`),
     name: str(get(o, 'name'), `${p}.name`, 60, 1),
     color: oneOf(get(o, 'color'), GYM_COLORS, `${p}.color`),
-    bar: num(get(o, 'bar'), `${p}.bar`, 0, 100),
+    kits: kits(o, p),
     // A gym needs at least one plate size to plan barbell weights; older files may have none.
     plates: nonEmpty(arr(get(o, 'plates'), `${p}.plates`, 20, (x, q) => num(x, q, 0.1, 100)), DEFAULT_PLATES),
     stackIncrement: num(get(o, 'stackIncrement'), `${p}.stackIncrement`, 0.1, 100),
@@ -130,6 +181,8 @@ function setup(v: unknown, p: string): GymSetup {
     exerciseId: id(get(o, 'exerciseId'), `${p}.exerciseId`),
     note: str(get(o, 'note'), `${p}.note`, 200),
     increment: opt(get(o, 'increment'), (x) => num(x, `${p}.increment`, 0.1, 100)),
+    kitId: opt(get(o, 'kitId'), (x) => id(x, `${p}.kitId`)),
+    machines: opt(get(o, 'machines'), (x) => uniqueNamed(capped(x, `${p}.machines`, LIMITS.machines, machine))),
   };
 }
 
@@ -257,6 +310,7 @@ function session(v: unknown, p: string): Session {
             exerciseId: id(get(io, 'exerciseId'), `${r}.exerciseId`),
             sets: arr(get(io, 'sets'), `${r}.sets`, LIMITS.sets, loggedSet),
             plan: opt(get(io, 'plan'), (x) => planned(x, `${r}.plan`)),
+            machineId: opt(get(io, 'machineId'), (x) => id(x, `${r}.machineId`)),
           };
         }),
         ...blockRest(bo, q),
@@ -373,6 +427,42 @@ function checkRefs(d: Sections, extraGymRef?: string) {
   d.body.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** The setup for each (gym, exercise); the first wins, as in the store's lookups. */
+function setupIndex(setups: readonly GymSetup[]): Map<string, GymSetup> {
+  const index = new Map<string, GymSetup>();
+  for (const s of setups) {
+    const key = JSON.stringify([s.gymId, s.exerciseId]);
+    if (!index.has(key)) index.set(key, s);
+  }
+  return index;
+}
+
+/** Remove machine choices that don't resolve to a machine of the setup for (exercise, workout gym). */
+function dropUnknownMachines(sessions: readonly Session[], setups: Map<string, GymSetup>) {
+  for (const s of sessions) {
+    for (const it of s.blocks.flatMap((b) => b.items)) {
+      if (it.machineId === undefined) continue;
+      const setup = setups.get(JSON.stringify([s.gymId, it.exerciseId]));
+      if (!setup?.machines?.some((m) => m.id === it.machineId)) delete it.machineId;
+    }
+  }
+}
+
+/**
+ * After checkRefs, so every gym and exercise resolves: a setup's kit must be a kit of its gym for the exercise's
+ * equipment, and a workout's machine one of the setup's machines. Choices that don't resolve are removed.
+ */
+function resolveEquipment(d: Sections) {
+  const gyms = new Map(d.gyms.map((g) => [g.id, g]));
+  const exercises = new Map(d.exercises.map((e) => [e.id, e]));
+  for (const s of d.setups) {
+    if (s.kitId === undefined) continue;
+    const equipment = exercises.get(s.exerciseId)?.equipment;
+    if (!gyms.get(s.gymId)?.kits.some((k) => k.id === s.kitId && k.equipment === equipment)) delete s.kitId;
+  }
+  dropUnknownMachines(d.sessions, setupIndex(d.setups));
+}
+
 /** Parse and check a full backup (for restore, which replaces everything). Throws ImportError. */
 export function parseBackup(text: string): Snapshot {
   const { o, version } = readJson(text);
@@ -381,6 +471,7 @@ export function parseBackup(text: string): Snapshot {
   if (d.gyms.length === 0) throw new ImportError('gyms: the backup needs at least one gym');
   const st = settings(get(o, 'settings'), 'settings');
   checkRefs(d, st.defaultGymId);
+  resolveEquipment(d);
   return clean({ version: SNAPSHOT_VERSION, ...d, settings: st });
 }
 
@@ -393,6 +484,7 @@ export function parseExport(text: string): ExportFile {
   const d = sections(o);
   migrate(d, version);
   checkRefs(d);
+  resolveEquipment(d);
   if (!d.exercises.length && !d.routines.length && !d.sessions.length && !d.body.length) {
     throw new ImportError('The file has no routines, exercises, workouts or body entries to import.');
   }
@@ -406,6 +498,7 @@ export function parseSession(raw: unknown, snap: Snapshot, path = 'workout'): Se
   for (const it of s.blocks.flatMap((b) => b.items)) {
     if (!snap.exercises.some((e) => e.id === it.exerciseId)) fail(path, `unknown exercise "${it.exerciseId}"`);
   }
+  dropUnknownMachines([s], setupIndex(snap.setups));
   return clean(s);
 }
 

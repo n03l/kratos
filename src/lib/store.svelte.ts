@@ -1,11 +1,14 @@
 import { DEFAULT_DROP_PCT, GYM_COLORS, isTimed } from './model';
 import type {
   BodyEntry, Exercise, Gym, LoggedSet, PlannedExercise, RestTimer, Session, SessionBlock, SessionExercise, SetType,
-  Snapshot,
+  Machine, Snapshot,
 } from './model';
 import {
-  dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type Suggestion,
+  dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type MachineFilter, type Suggestion,
 } from './logic/training';
+import { addWeight, barWeight, cleanWeights, kitFor, ladderFor, machineOf, type Ladder } from './logic/weights';
+import { cleanKits } from './logic/kits';
+import { defaultMachineId, learnWeights, machineUse, moveToUnknown, uniqueName } from './logic/machines';
 import { restAfter, restCues, upNext, type RestContext } from './logic/rest';
 import { formatDistance, gymAt, type Fix } from './logic/geo';
 import { deleteExercise } from './logic/library';
@@ -20,7 +23,7 @@ import { showRest } from './media';
 import { keepScreenOn } from './wakelock.svelte';
 import { persistStorage } from './storage.svelte';
 import { uid } from './id';
-import { clampNumber, cleanText } from './logic/limits';
+import { NAME_MAX, clampNumber, cleanText } from './logic/limits';
 import { planOf } from './logic/plans';
 import { setText } from './format';
 
@@ -313,27 +316,185 @@ export function setSetupIncrement(exerciseId: string, gymId: string, increment: 
 /** Smallest weight jump for an exercise at a gym, including the machine's own step. */
 export const stepFor = (ex: Exercise, g: Gym) => incrementFor(ex, g, setupFor(ex.id, g.id));
 
+/** The weights an exercise can be loaded with at a gym: the machine's stack, the bar plus plates, or a kit's list. */
+export const ladderOf = (ex: Exercise, g: Gym, machineId?: string): Ladder =>
+  ladderFor(ex, g, setupFor(ex.id, g.id), machineId);
+
+/** Weight of the bar an exercise is loaded on at a gym (for the plate strip and warm-ups). */
+export const barOf = (ex: Exercise, g: Gym) => barWeight(ex, g, setupFor(ex.id, g.id));
+
 /** History scope for an exercise: its own gym for machines and cables, everywhere otherwise. */
-// Rebuilt only when saved workouts change, not on every lookup.
-const history = $derived(historyIndex(app.data?.sessions ?? []));
+// Rebuilt only when saved workouts change, not on every lookup. The index reads which exercises each workout has,
+// not set values or machines, so changes to those in a saved workout bump `savedRevision` (records cache their
+// running bests per index list, see records.ts).
+let savedRevision = $state(0);
+const savedChanged = () => { savedRevision++; };
+const history = $derived.by(() => {
+  void savedRevision;
+  return historyIndex(app.data?.sessions ?? []);
+});
+
+/** True for a set of a saved workout (not one of the workout in progress). */
+const isSaved = (set: LoggedSet) => !app.active?.blocks.some((b) => b.items.some((it) => it.sets.some((x) => x.id === set.id)));
 
 /** Each exercise's logged entries, newest first (see historyIndex). */
 export const historyByExercise = () => history;
 
-export function historyFor(ex: Exercise, gymId: string, allGyms = false) {
-  return exerciseHistory(db().sessions, ex, ex.gymSpecific && !allGyms ? gymId : null, history);
+export function historyFor(ex: Exercise, gymId: string, allGyms = false, machine?: MachineFilter) {
+  return exerciseHistory(db().sessions, ex, ex.gymSpecific && !allGyms ? gymId : null, history, machine);
 }
+
+const hasWork = (h: { entry: { sets: LoggedSet[] } }) => h.entry.sets.some((x) => x.done && x.type !== 'warmup');
+
+/** The name of a machine at a gym for an exercise, for record and history lines; undefined for Unknown or a removed one. */
+export const machineNameFor = (exerciseId: string, gymId: string, machineId: string | undefined) =>
+  machineOf(setupFor(exerciseId, gymId), machineId)?.name;
 
 /** Sets from the last workout that had more than warmups (a warmup-only workout says nothing about targets). */
-export function lastSets(ex: Exercise, gymId: string): LoggedSet[] | undefined {
-  return historyFor(ex, gymId).find((h) => h.entry.sets.some((x) => x.done && x.type !== 'warmup'))?.entry.sets;
+export function lastSets(ex: Exercise, gymId: string, machineId?: string, anyMachine = false): LoggedSet[] | undefined {
+  if (anyMachine) return historyFor(ex, gymId).find(hasWork)?.entry.sets;
+  // Unknown (no machine) is its own track; a machine with no history yet borrows it.
+  const own = machineId === undefined ? undefined : historyFor(ex, gymId, false, machineId).find(hasWork);
+  return (own ?? historyFor(ex, gymId, false, null).find(hasWork))?.entry.sets;
 }
 
-export function suggestionFor(plan: PlannedExercise | undefined, ex: Exercise, gymId: string): Suggestion | null {
+export function suggestionFor(plan: PlannedExercise | undefined, ex: Exercise, gymId: string, machineId?: string): Suggestion | null {
   if (!plan) return null;
   const g = gym(gymId);
   if (!g) return null;
-  return suggestNext(plan, lastSets(ex, gymId), stepFor(ex, g));
+  return suggestNext(plan, lastSets(ex, gymId, machineId), ladderOf(ex, g, machineId), stepFor(ex, g));
+}
+
+// Machines and kits. A machine belongs to (exercise, gym) and only exists for gym-specific exercises.
+
+/** The machine an exercise starts on at a gym: its newest history entry's, if it still exists. */
+export function defaultMachine(ex: Exercise, gymId: string): string | undefined {
+  return ex.gymSpecific ? defaultMachineId(historyFor(ex, gymId), setupFor(ex.id, gymId)) : undefined;
+}
+
+/** The machines set up for an exercise at a gym (read-only; empty for exercises that can't have any). */
+export const machinesFor = (exerciseId: string, gymId: string): Machine[] =>
+  exercise(exerciseId)?.gymSpecific ? setupFor(exerciseId, gymId)?.machines ?? [] : [];
+
+/** The kit an exercise uses at a gym (see `kitFor`). */
+export const kitOf = (ex: Exercise, g: Gym) => kitFor(ex, g, setupFor(ex.id, g.id));
+
+const withMachine = (machineId: string | undefined) => (machineId === undefined ? {} : { machineId });
+
+/** The setup's machine list, created (with the setup) when the exercise can have machines at the gym. */
+function machinesOf(exerciseId: string, gymId: string, create = false): Machine[] | undefined {
+  if (!exercise(exerciseId)?.gymSpecific || !gym(gymId)) return undefined;
+  if (create && !setupFor(exerciseId, gymId)) db().setups.push({ exerciseId, gymId, note: '' });
+  const setup = setupFor(exerciseId, gymId);
+  if (!setup) return undefined;
+  if (create && !setup.machines) setup.machines = [];
+  return setup.machines;
+}
+
+/** Add a machine (name made unique); returns its id, or why it couldn't be added. */
+export function addMachine(exerciseId: string, gymId: string, name: string): string | { error: string } {
+  if (!exercise(exerciseId)?.gymSpecific) return { error: 'Turn on “different at each gym” for this exercise first.' };
+  if (!gym(gymId)) return { error: 'Pick one of your gyms.' };
+  if ((machinesOf(exerciseId, gymId)?.length ?? 0) >= LIMITS.machines) return { error: `You can add up to ${LIMITS.machines} machines per exercise and gym.` };
+  const list = machinesOf(exerciseId, gymId, true)!;
+  const machine: Machine = {
+    id: uid(),
+    name: uniqueName(cleanText(name, NAME_MAX, 'Machine'), list.map((m) => m.name)),
+    weights: [],
+  };
+  list.push(machine);
+  return machine.id;
+}
+
+/** Rename a machine or change its note or weights. Returns an error message, or '' when saved. */
+export function updateMachine(
+  exerciseId: string, gymId: string, machineId: string, patch: { name?: string; note?: string; weights?: number[] },
+): string {
+  const list = machinesOf(exerciseId, gymId);
+  const machine = list?.find((m) => m.id === machineId);
+  if (!list || !machine) return 'That machine no longer exists.';
+  if (patch.name !== undefined) {
+    machine.name = uniqueName(cleanText(patch.name, NAME_MAX, machine.name), list.filter((m) => m !== machine).map((m) => m.name));
+  }
+  if (patch.note !== undefined) {
+    const note = cleanText(patch.note, 200, '');
+    if (note) machine.note = note;
+    else delete machine.note;
+  }
+  if (patch.weights) machine.weights = cleanWeights(patch.weights, LIMITS.weights);
+  return '';
+}
+
+/** Workouts at the gym that used the machine for the exercise. */
+export const machineUsage = (exerciseId: string, gymId: string, machineId: string): number =>
+  machineUse(db().sessions, exerciseId, gymId, machineId);
+
+/**
+ * Remove a machine. Its workouts move to Unknown (returns how many), and so do the items of the workout in
+ * progress, or the saved draft would point at a machine that is gone.
+ */
+export function deleteMachine(exerciseId: string, gymId: string, machineId: string): number {
+  const setup = setupFor(exerciseId, gymId);
+  if (!setup?.machines?.some((m) => m.id === machineId)) return 0;
+  const moved = moveToUnknown(db().sessions, exerciseId, gymId, machineId);
+  if (moved) savedChanged();
+  setup.machines = setup.machines.filter((m) => m.id !== machineId);
+  const s = app.active;
+  if (s?.gymId === gymId) {
+    for (const it of s.blocks.flatMap((b) => b.items)) if (it.exerciseId === exerciseId && it.machineId === machineId) delete it.machineId;
+  }
+  return moved;
+}
+
+/**
+ * Put an exercise of the workout in progress on a machine (undefined = Unknown) and plan its unticked sets from
+ * that machine's history. False when a set is ticked, or the machine isn't one of the setup's.
+ */
+export function setItemMachine(item: SessionExercise, machineId: string | undefined): boolean {
+  const s = app.active;
+  const ex = exercise(item.exerciseId);
+  const g = gym(s?.gymId ?? '');
+  if (!s || !ex?.gymSpecific || !g || item.sets.some((x) => x.done)) return false;
+  if (machineId !== undefined && !machineOf(setupFor(ex.id, g.id), machineId)) return false;
+  if (machineId === undefined) delete item.machineId;
+  else item.machineId = machineId;
+  if (item.plan) item.sets = plannedSets(item.plan, ex, g, machineId);
+  return true;
+}
+
+/** Remember which kit an exercise uses at a gym (it only changes the weights on offer). */
+export function setExerciseKit(exerciseId: string, gymId: string, kitId: string): void {
+  const ex = exercise(exerciseId);
+  const g = gym(gymId);
+  if (!ex || !g || !g.kits.some((k) => k.id === kitId && k.equipment === ex.equipment)) return;
+  const found = setupFor(exerciseId, gymId);
+  if (found) found.kitId = kitId;
+  else db().setups.push({ exerciseId, gymId, note: '', kitId });
+}
+
+/** Change the machine of an exercise in a saved workout; it must be one of the setup for the workout's gym. */
+export function setSavedMachine(session: Session, blockIndex: number, itemIndex: number, machineId: string | undefined): void {
+  const item = session.blocks[blockIndex]?.items[itemIndex];
+  if (!item || !exercise(item.exerciseId)?.gymSpecific) return;
+  if (machineId === undefined) delete item.machineId;
+  else if (machineOf(setupFor(item.exerciseId, session.gymId), machineId)) item.machineId = machineId;
+  savedChanged();
+}
+
+/** How many exercises with ticked sets would go to Unknown if the workout in progress moved to `gymId`. */
+export function machinesLostOnGymSwitch(gymId: string): number {
+  const s = app.active;
+  if (!s || s.gymId === gymId) return 0;
+  return s.blocks.flatMap((b) => b.items)
+    .filter((it) => it.machineId !== undefined && exercise(it.exerciseId)?.gymSpecific && it.sets.some((x) => x.done)).length;
+}
+
+/** Weights worth adding to a machine: those of done sets in at least two workouts on it (or on Unknown if it has none). */
+export function learnedWeights(exerciseId: string, gymId: string, machineId: string): number[] {
+  const ex = exercise(exerciseId);
+  if (!ex?.gymSpecific) return [];
+  const own = historyFor(ex, gymId, false, machineId);
+  return learnWeights(own.length ? own : historyFor(ex, gymId, false, null), LIMITS.weights);
 }
 
 const blankSet = (type: SetType, weight = 0, reps = 0): LoggedSet => ({ id: uid(), type, weight, reps, done: false });
@@ -355,9 +516,10 @@ export function defaultPlan(ex: Exercise, g: Gym): PlannedExercise {
   };
 }
 
-function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym): LoggedSet[] {
-  const last = lastSets(ex, g.id);
-  const s = suggestNext(plan, last, stepFor(ex, g));
+function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym, machineId?: string): LoggedSet[] {
+  const ladder = ladderOf(ex, g, machineId);
+  const last = lastSets(ex, g.id, machineId);
+  const s = suggestNext(plan, last, ladder, stepFor(ex, g));
   const scheme = plan.scheme;
   const weight = s?.weight ?? 0;
   if (scheme.kind === 'timed') {
@@ -367,14 +529,14 @@ function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym): LoggedSet[] {
   const reps = s?.reps ?? scheme.repsMin;
   const sets: LoggedSet[] = [];
   if (plan.warmup === 'auto') {
-    for (const w of warmupSets(ex, g, weight, stepFor(ex, g))) sets.push(blankSet('warmup', w.weight, w.reps));
+    for (const w of warmupSets(ex, weight, ladder, barOf(ex, g))) sets.push(blankSet('warmup', w.weight, w.reps));
   }
   for (let i = 0; i < scheme.sets; i++) sets.push(blankSet('working', weight, reps));
   // Drops get lighter from today's weight; reps start from last time's drops.
   const lastDrops = last?.filter((x) => x.type === 'drop') ?? [];
   let w = weight;
   for (let i = 0; i < (scheme.drops ?? 0); i++) {
-    w = dropWeight(w, scheme.dropPct ?? DEFAULT_DROP_PCT, stepFor(ex, g));
+    w = dropWeight(w, scheme.dropPct ?? DEFAULT_DROP_PCT, ladder);
     sets.push(blankSet('drop', w, lastDrops[i]?.reps ?? reps));
   }
   return sets;
@@ -438,6 +600,11 @@ async function detectGym(sessionId: string, startGymId: string) {
     setTimeout(() => {
       if (app.gymNotice?.text === text && !app.gymNotice.undoGymId) app.gymNotice = null;
     }, 4000);
+  } else if (machinesLostOnGymSwitch(hit.gym.id) > 0) {
+    // Switching would send machines of ticked sets to Unknown: leave that to a tap (the Today gym picker asks).
+    app.gymNotice = {
+      text: `You seem to be at ${hit.gym.name} (${formatDistance(hit.distance)} away). The workout stays at ${start} because sets on its machines are logged; change gym from the workout if needed.`,
+    };
   } else {
     switchGym(hit.gym.id);
     app.gymNotice = {
@@ -465,7 +632,9 @@ export function startWorkout(routineId?: string) {
     blocks: (routine?.blocks ?? []).flatMap((b) => {
       const items = b.items.flatMap((plan) => {
         const ex = exercise(plan.exerciseId);
-        return ex ? [{ exerciseId: plan.exerciseId, plan: $state.snapshot(plan), sets: plannedSets(plan, ex, g) }] : [];
+        if (!ex) return [];
+        const machineId = defaultMachine(ex, g.id);
+        return [{ exerciseId: plan.exerciseId, plan: $state.snapshot(plan), sets: plannedSets(plan, ex, g, machineId), ...withMachine(machineId) }];
       });
       return items.length ? [{ id: uid(), items, roundRestSec: b.roundRestSec, transitionSec: b.transitionSec }] : [];
     }),
@@ -478,13 +647,14 @@ export function addExercise(exerciseId: string) {
   const ex = exercise(exerciseId);
   const g = gym(s?.gymId ?? '');
   if (!s || !ex || !g || s.blocks.length >= LIMITS.blocks) return;
-  const last = lastSets(ex, s.gymId)?.filter((x) => x.type === 'working' || x.type === 'drop');
+  const machineId = defaultMachine(ex, s.gymId);
+  const last = lastSets(ex, s.gymId, machineId)?.filter((x) => x.type === 'working' || x.type === 'drop');
   const sets = last?.length
     ? last.map((x) => ({ ...blankSet(x.type, x.weight, x.reps), ...(x.durationSec !== undefined ? { durationSec: x.durationSec } : {}) }))
     : isTimed(ex)
       ? [0, 1, 2].map(() => timedSet('working', 0, 30))
       : [blankSet('working'), blankSet('working'), blankSet('working')];
-  s.blocks.push({ id: uid(), items: [{ exerciseId, plan: defaultPlan(ex, g), sets }] });
+  s.blocks.push({ id: uid(), items: [{ exerciseId, plan: defaultPlan(ex, g), sets, ...withMachine(machineId) }] });
 }
 
 export function addSet(item: SessionExercise, type: SetType) {
@@ -509,7 +679,7 @@ function dropFrom(item: SessionExercise, from: number): number {
   const g = gym(app.active?.gymId ?? app.gymId);
   const scheme = item.plan?.scheme;
   const pct = scheme?.kind === 'straight' ? (scheme.dropPct ?? DEFAULT_DROP_PCT) : DEFAULT_DROP_PCT;
-  return dropWeight(from, pct, ex && g ? stepFor(ex, g) : 2.5);
+  return dropWeight(from, pct, ex && g ? ladderOf(ex, g, item.machineId) : { kind: 'grid', from: 0, step: 2.5 });
 }
 
 /**
@@ -519,7 +689,9 @@ function dropFrom(item: SessionExercise, from: number): number {
 export function updateSet(set: LoggedSet, key: 'weight' | 'reps' | 'durationSec', value: number) {
   const ok = Number.isFinite(value) && value >= 0;
   if (key === 'durationSec') set.durationSec = ok ? Math.min(86_400, Math.round(value)) : 0;
-  else set[key] = ok ? (key === 'reps' ? Math.min(1000, Math.round(value)) : Math.min(2000, value)) : 0;
+  // Weights to 0.01 kg, so a typed 61.333 doesn't sit beside a listed 61.33.
+  else set[key] = ok ? (key === 'reps' ? Math.min(1000, Math.round(value)) : Math.min(2000, Math.round(value * 100) / 100)) : 0;
+  if (isSaved(set)) savedChanged();
 }
 
 /**
@@ -556,6 +728,7 @@ export function cancelSetTimer() {
 export function setSetType(item: SessionExercise, set: LoggedSet, type: SetType) {
   if (set.type === type) return;
   set.type = type;
+  if (isSaved(set)) savedChanged();
   if (type !== 'warmup') return;
   const i = item.sets.indexOf(set);
   const firstWork = item.sets.findIndex((x) => x.type !== 'warmup');
@@ -590,7 +763,15 @@ export function toggleDone(blockIndex: number, itemIndex: number, set: LoggedSet
   const next = restAfter(s, blockIndex, itemIndex, set, restContext());
   if (next) startRest(next.sec, next.label);
   else app.rest = null;
+  learnWeight(s.gymId, item, set);
   if (item.sets.every((x) => x.done)) scrollToNext();
+}
+
+/** A ticked set on a machine teaches it that weight; kits and Unknown don't learn. */
+function learnWeight(gymId: string, item: SessionExercise, set: LoggedSet) {
+  if (item.machineId === undefined || !(set.weight > 0) || !exercise(item.exerciseId)?.gymSpecific) return;
+  const machine = machineOf(setupFor(item.exerciseId, gymId), item.machineId);
+  if (machine && !machine.weights.includes(set.weight)) machine.weights = addWeight(machine.weights, set.weight, LIMITS.weights);
 }
 
 let scrolls = 0;
@@ -738,10 +919,19 @@ export function switchGym(gymId: string) {
   app.gymId = gymId;
   const s = app.active;
   if (!s) return;
+  const moved = s.gymId !== gymId;
   s.gymId = gymId;
   for (const item of s.blocks.flatMap((b) => b.items)) {
     const ex = exercise(item.exerciseId);
-    if (ex?.gymSpecific && item.plan && !item.sets.some((x) => x.done)) item.sets = plannedSets(item.plan, ex, g);
+    if (!ex?.gymSpecific) continue;
+    const ticked = item.sets.some((x) => x.done);
+    // Machines belong to a gym: ticked sets stay with Unknown, the rest start on the new gym's usual machine.
+    if (moved) {
+      const machineId = ticked ? undefined : defaultMachine(ex, gymId);
+      if (machineId === undefined) delete item.machineId;
+      else item.machineId = machineId;
+    }
+    if (item.plan && !ticked) item.sets = plannedSets(item.plan, ex, g, item.machineId);
   }
 }
 
@@ -823,12 +1013,17 @@ export function updateSessionDetails(session: Session, d: SessionDetails): strin
   session.name = name;
   session.startedAt = start.toISOString();
   session.durationMin = Math.round(d.durationMin);
+  // Machines belong to a gym, and every set of a saved workout is done, so they go to Unknown.
+  if (session.gymId !== d.gymId) {
+    for (const it of session.blocks.flatMap((b) => b.items)) delete it.machineId;
+  }
   session.gymId = d.gymId;
   const notes = d.notes.trim().slice(0, 5000);
   if (notes) session.notes = notes;
   else delete session.notes;
   // Workouts are kept newest first.
   db().sessions.sort(newestFirst);
+  savedChanged();
   return '';
 }
 
@@ -840,6 +1035,7 @@ export function addSavedSet(item: SessionExercise) {
   if (ref?.durationSec !== undefined) set.durationSec = ref.durationSec;
   set.done = true;
   item.sets.push(set);
+  savedChanged();
 }
 
 /** Remove a set from a saved workout; an exercise left without sets goes too. */
@@ -847,6 +1043,7 @@ export function removeSavedSet(session: Session, blockIndex: number, itemIndex: 
   const item = session.blocks[blockIndex]?.items[itemIndex];
   if (!item) return;
   removeSet(item, setId);
+  savedChanged();
   if (!item.sets.length) removeSavedExercise(session, blockIndex, itemIndex);
 }
 
@@ -855,16 +1052,19 @@ export function removeSavedExercise(session: Session, blockIndex: number, itemIn
   if (!block) return;
   block.items.splice(itemIndex, 1);
   if (!block.items.length) session.blocks.splice(blockIndex, 1);
+  savedChanged();
 }
 
 /** Add an exercise someone forgot to log, with one set like their last one. */
 export function addSavedExercise(session: Session, exerciseId: string) {
   const ex = exercise(exerciseId);
   if (!ex || session.blocks.length >= LIMITS.blocks) return;
-  const ref = lastSets(ex, session.gymId)?.findLast((x) => x.type === 'working');
+  const machineId = defaultMachine(ex, session.gymId);
+  const ref = lastSets(ex, session.gymId, machineId)?.findLast((x) => x.type === 'working');
   const set = isTimed(ex) ? timedSet('working', ref?.weight ?? 0, ref?.durationSec ?? 30) : blankSet('working', ref?.weight ?? 0, ref?.reps ?? 8);
   set.done = true;
-  session.blocks.push({ id: uid(), items: [{ exerciseId, sets: [set] }] });
+  session.blocks.push({ id: uid(), items: [{ exerciseId, sets: [set], ...withMachine(machineId) }] });
+  savedChanged();
 }
 
 export function deleteSession(sessionId: string) {
@@ -900,13 +1100,21 @@ export function saveGym(input: Gym) {
   const g: Gym = {
     ...input,
     name: cleanText(input.name, 60, gym(input.id)?.name ?? 'Gym'),
-    bar: clampNumber(input.bar, 0, 100, 20),
+    kits: cleanKits(input.kits, uid),
     stackIncrement: clampNumber(input.stackIncrement, 0.1, 100, 5),
   };
   const gyms = db().gyms;
   const i = gyms.findIndex((x) => x.id === g.id);
   if (i === -1) gyms.push(g);
   else gyms[i] = g;
+}
+
+/** Remove a kit from a gym; setups that pointed at it fall back to the first matching kit. */
+export function deleteKit(gymId: string, kitId: string) {
+  const g = gym(gymId);
+  if (!g) return;
+  g.kits = g.kits.filter((k) => k.id !== kitId);
+  for (const s of db().setups) if (s.gymId === gymId && s.kitId === kitId) delete s.kitId;
 }
 
 export function setDefaultGym(gymId: string) {

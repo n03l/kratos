@@ -87,7 +87,7 @@ The client id is public, not a secret. Builds without it hide Drive sync.
 Exercises with `measure: 'time'` log `durationSec` with `reps` 0, use `TimedScheme` (secMin/secMax) and progress
 5 s at a time (`suggestNext`). Drop sets (`type: 'drop'`) are planned from `StraightScheme.drops`/`dropPct`
 with `dropWeight` and don't count towards progression. Myo-reps were removed (snapshot 6): `validate.ts` turns
-planned myo-reps into straight sets, and `myo`/`mini` set types remain only so older workouts load and show. Set rows step weight and reps in place (`stepValue` with `stepFor`); the set editor sheet handles typing, set
+planned myo-reps into straight sets, and `myo`/`mini` set types remain only so older workouts load and show. Set rows step weight and reps in place (`stepWeight` with `ladderOf`, `fallbackStep` past the ends); the set editor sheet handles typing, set
 type and delete. Row targets are sized for the gym floor: 44 px steppers (38 px under a 330 px card, by container
 query), a 46 px tick, and the badge is a label, not a button. Check a change at 360 px with Arial-metric fonts:
 headless Linux renders the wider DejaVu Sans, which clips numbers phones show in full. Saved workouts are edited through the store's
@@ -96,6 +96,33 @@ headless Linux renders the wider DejaVu Sans, which clips numbers phones show in
 newest first. Removing an exercise from the workout in progress keeps it in `app.removed` for an undo
 (`undoRemoveExercise`). The summary compares each exercise with the previous workout (`logic/compare.ts`). Show sets with `setText()` (src/lib/format.ts) and records with `recordText()`,
 never by hand, so "BW +10 kg × 6" and "45 s" stay consistent.
+
+## Equipment, machines and weight lists (snapshot 7)
+
+- `Gym.kits: Kit[]` replaced `Gym.bar`: a kit is a bar (`bar` weight, loaded with the gym's plates) or a fixed
+  `weights` set, for `equipment` barbell/dumbbell/other. Loading a snapshot ≤ 6 turns the old bar into one
+  `Barbell` kit (`validate.ts`). `GymSetup.kitId` is the kit an exercise uses at a gym; `GymSetup.machines` holds
+  `Machine { id, name, note?, weights }`; `SessionExercise.machineId` is the machine used (missing = Unknown).
+  Machines follow the exercise's `gymSpecific` flag; turning it off ignores `machineId`s without deleting them.
+- `validate.ts` normalises kits and machines (sorted unique weights, unique ids and names, unresolved `kitId` /
+  `machineId` dropped). List sizes are in `LIMITS` (`kits`, `machines`, `weights`); every write path clamps.
+- `logic/weights.ts` owns the **ladder**: `ladderFor` gives a list (selected machine with weights, or a
+  non-bar kit) or a grid (bar weight, step 2 × smallest plate; else `incrementFor` from 0). `stepWeight`,
+  `snapWeight` (down, up, below), suggestions, warm-ups and drop sets all go through it; don't compute steps
+  elsewhere. Past a list's ends, + and − repeat the last or first gap.
+- `logic/machines.ts`: default machine (newest history entry at that gym), `learnWeights` for "Fill from history"
+  (weights in ≥ 2 workouts), `machineUse`, `moveToUnknown` (deleting a machine). Ticking a set adds an unknown
+  weight to a machine's list only (not to kits, not on Unknown). `logic/kits.ts`: `cleanKits` for gym edits.
+- History, suggestions, records, charts and the summary of gym-specific exercises are keyed by gym **and
+  machine**; a machine with no history borrows Unknown's for suggestions. `sessionRecords` groups by exercise and
+  machine, and record text names the machine. Changing bar or set doesn't split history.
+- Gym change (in a workout or on a saved one): unticked exercises get the new gym's default machine, exercises
+  with ticked sets go to Unknown, and the confirm says so.
+- `shortName(ex)` (`format.ts`) drops the equipment word from the bracketed part ("Curl (dumbbell, incline)" →
+  "Curl (incline)"); show it with the equipment icon on screen, but use the full name in text-only places
+  (media notification, rest timer label, aria labels, chart legends, native selects) and in search.
+- `planMerge` keeps an existing gym's kits, merges setups' machines by normalised name (weights unioned) and
+  remaps imported `machineId`s.
 
 ## Rest timer and sound
 
