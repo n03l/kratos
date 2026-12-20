@@ -66,6 +66,7 @@ describe('snapWeight', () => {
 describe('cleanWeights, rangeWeights, addWeight', () => {
   it('cleans', () => {
     expect(cleanWeights([5, '7', NaN, -1, 2001, 5, 2.555, 3], 300)).toEqual([2.56, 3, 5]);
+    expect(cleanWeights([0, 5, 0, -1, 10], 300)).toEqual([0, 5, 10]);
     expect(cleanWeights(Array.from({ length: 10_000 }, (_, i) => i + 1), 300)).toHaveLength(300);
   });
   it('builds ranges', () => {

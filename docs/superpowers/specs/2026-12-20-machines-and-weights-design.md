@@ -76,7 +76,7 @@ interface Machine {
   id: string;               // unique within its setup
   name: string;             // 1–40 chars, unique within its setup (case-insensitive)
   note?: string;            // ≤ 200
-  weights: number[];        // ascending, unique, each > 0 and ≤ 2000
+  weights: number[];        // ascending, unique, each ≥ 0 (0 = no plates) and ≤ 2000
 }
 interface Gym { /* bar removed */ kits: Kit[] }
 interface GymSetup { /* note, increment kept */ kitId?: string; machines?: Machine[] }

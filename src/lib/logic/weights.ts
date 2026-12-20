@@ -66,13 +66,13 @@ function snapGrid(value: number, g: { from: number; step: number }, mode: 'down'
   return r2(g.from + Math.max(0, k) * g.step);
 }
 
-/** Numbers only, `> 0` and `≤ MAX_KG`, rounded to 2 dp, sorted, unique; the first `limit` are kept. */
+/** Numbers only, `≥ 0` (0 = a plate-loaded machine with no plates) and `≤ MAX_KG`, rounded to 2 dp, sorted, unique; the first `limit` are kept. */
 export function cleanWeights(raw: readonly unknown[], limit: number): number[] {
   const seen = new Set<number>();
   for (const x of raw) {
     if (typeof x !== 'number' || !Number.isFinite(x)) continue;
     const v = r2(x);
-    if (v > 0 && v <= MAX_KG) seen.add(v);
+    if (v >= 0 && v <= MAX_KG) seen.add(v);
   }
   return [...seen].sort((a, b) => a - b).slice(0, Math.max(0, limit));
 }
