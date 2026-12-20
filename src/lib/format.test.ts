@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Equipment } from './model';
-import { equipmentIcon, matchesSearch, parseSeconds, seconds, setText, setsSummary, shortName, timeLabel } from './format';
+import { equipmentIcon, exerciseMeta, matchesSearch, parseSeconds, seconds, setText, setsSummary, shortName, timeLabel } from './format';
 
 describe('timeLabel', () => {
   it('shows the local start time with minutes', () => {
@@ -78,6 +78,10 @@ describe('shortName', () => {
     expect(n('Curl (cable)', 'dumbbell')).toBe('Curl (cable)');
     expect(n('Pull-up (neutral grip)', 'bodyweight')).toBe('Pull-up (neutral grip)');
   });
+  it('falls back to the full name when nothing is left', () => {
+    expect(n('Dumbbell', 'dumbbell')).toBe('Dumbbell');
+    expect(n('Cable (cable)', 'cable')).toBe('Cable');
+  });
 });
 
 describe('matchesSearch', () => {
@@ -87,6 +91,13 @@ describe('matchesSearch', () => {
     expect(matchesSearch(curl, ' INCLINE ')).toBe(true);
     expect(matchesSearch({ name: 'Curl (incline)', equipment: 'dumbbell' }, 'dumb')).toBe(true);
     expect(matchesSearch(curl, 'cable')).toBe(false);
+  });
+});
+
+describe('exerciseMeta', () => {
+  it('lists the muscles only, since equipment is an icon', () => {
+    expect(exerciseMeta({ muscles: ['chest', 'triceps'] })).toBe('chest, triceps');
+    expect(exerciseMeta({ muscles: [] })).toBe('');
   });
 });
 

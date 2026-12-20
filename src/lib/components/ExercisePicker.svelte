@@ -41,7 +41,7 @@
   <li>
     <button class="pick" onclick={() => { onpick(e.id); open = false; q = ''; }}>
       <span class="name"><ExerciseName ex={e} /></span>
-      <span class="small muted">{exerciseMeta(e)}</span>
+      {#if e.muscles.length}<span class="small muted cap">{exerciseMeta(e)}</span>{/if}
     </button>
   </li>
 {/snippet}
@@ -80,5 +80,6 @@
     text-align: left; gap: 1px;
   }
   .name { font-weight: 500; overflow-wrap: anywhere; }
+  .cap { text-transform: capitalize; }
   .empty { margin: 8px 0; }
 </style>

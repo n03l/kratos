@@ -11,6 +11,6 @@
 
 <style>
   .exname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-  .exname :global(svg) { flex: none; opacity: 0.75; }
+  .exname :global(svg) { flex: none; color: var(--chalk-dim); }
   .exname span[aria-hidden] { overflow-wrap: anywhere; }
 </style>

@@ -93,7 +93,7 @@
         <a class="list-link" href="#/exercises/{encodeURIComponent(e.id)}">
           <span class="grow">
             <span class="h3 name"><ExerciseName ex={e} /></span>
-            <span class="small muted cap">{exerciseMeta(e)}</span>
+            {#if e.muscles.length}<span class="small muted cap">{exerciseMeta(e)}</span>{/if}
           </span>
           {#if e.gymSpecific}<span class="per-gym" title="History kept per gym"><Icon name="pin" size={16} /></span>{/if}
           <span class="top num">{#if top}{top}{:else}<span class="faint">–</span>{/if}</span>
@@ -114,7 +114,7 @@
             <a class="list-link" href="#/exercises/{encodeURIComponent(e.id)}">
               <span class="grow">
                 <span class="h3 name dim"><ExerciseName ex={e} /></span>
-                <span class="small faint cap">{exerciseMeta(e)}</span>
+                {#if e.muscles.length}<span class="small faint cap">{exerciseMeta(e)}</span>{/if}
               </span>
               <span class="small faint">Archived</span>
             </a>

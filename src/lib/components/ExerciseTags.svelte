@@ -20,7 +20,7 @@
   <legend class="small muted">Equipment</legend>
   <div class="wrap">
     {#each EQUIPMENT as eq (eq)}
-      <button type="button" class="chip cap" aria-pressed={equipment === eq} onclick={() => onequipment(eq)}><Icon name={equipmentIcon(eq)} size={16} /> {eq}</button>
+      <button type="button" class="chip cap" aria-pressed={equipment === eq} onclick={() => onequipment(eq)}><Icon name={equipmentIcon(eq)} size={16} />{eq}</button>
     {/each}
   </div>
 </fieldset>
@@ -38,5 +38,4 @@
   legend { margin-bottom: 6px; padding: 0; }
   .wrap { display: flex; flex-wrap: wrap; gap: 6px; }
   .cap { text-transform: capitalize; }
-  .wrap :global(svg) { vertical-align: -3px; }
 </style>

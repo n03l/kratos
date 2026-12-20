@@ -118,7 +118,7 @@
       <div class="title-row">
         <div class="grow-col">
           <h1 class="title name"><ExerciseName {ex} size={22} /></h1>
-          <p class="muted cap meta">{exerciseMeta(ex)}</p>
+          {#if ex.muscles.length}<p class="muted cap meta">{exerciseMeta(ex)}</p>{/if}
         </div>
         {#if ex.muscles.length}
           <MuscleMap sets={exerciseMuscles(ex)} height={72} label="Trains {ex.muscles.join(', ')}" />

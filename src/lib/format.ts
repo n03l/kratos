@@ -62,7 +62,7 @@ export function shortName(ex: { name: string; equipment: Equipment }): string {
   return ex.name.replace(/\(([^)]*)\)/, (_, inner: string) => {
     const rest = inner.split(',').map((part) => part.replace(word, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
     return rest ? `(${rest})` : '';
-  }).replace(/\s+/g, ' ').trim();
+  }).replace(/\s+/g, ' ').trim() || ex.name;
 }
 
 export const equipmentIcon = (e: Equipment): IconName => e;
@@ -73,8 +73,8 @@ export function matchesSearch(ex: { name: string; equipment: string }, q: string
   return ex.name.toLowerCase().includes(needle) || ex.equipment.includes(needle);
 }
 
-/** "Dumbbell, biceps": equipment and muscles, skipping what's missing. */
-export const exerciseMeta = (e: { equipment: string; muscles: string[] }) => [e.equipment, ...e.muscles].join(', ');
+/** "Chest, triceps": the muscles. Equipment is shown as an icon next to the name. */
+export const exerciseMeta = (e: { muscles: string[] }) => e.muscles.join(', ');
 
 /**
  * Logged sets in one line, warmups left out: "112.5 kg × 5, 5, 4" when the weight doesn't change, otherwise each
