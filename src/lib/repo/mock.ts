@@ -3,13 +3,22 @@ import type {
   BodyEntry, Exercise, Gym, GymSetup, LoggedSet, PlannedExercise, Routine, Session, SessionBlock, Snapshot,
 } from '../model';
 import { incrementFor, roundTo } from '../logic/training';
+import { cleanWeights, ladderFor, rangeWeights, snapWeight } from '../logic/weights';
 import { newestFirst } from './validate';
 
 // Sample data for trying the app (More > Load sample data). Synthetic only.
 
+const W = 300;
+// Two dumbbell racks side by side: 2 to 20 by 2, and 2.5 to 40 by 2.5.
+const dumbbells = cleanWeights([...rangeWeights(2, 20, 2, W), ...rangeWeights(2.5, 40, 2.5, W)], W);
+
 const gyms: Gym[] = [
   // Locations are synthetic points a few km apart, not real places.
-  { id: 'iron', name: 'Iron District', color: 'red', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5, location: { lat: 45.0, lng: 7.0, radiusM: 200 } },
+  { id: 'iron', name: 'Iron District', color: 'red', kits: [
+    { id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] },
+    { id: 'ez', name: 'EZ bar', equipment: 'barbell', bar: 10, weights: [] },
+    { id: 'db', name: 'Dumbbells', equipment: 'dumbbell', weights: dumbbells },
+  ], plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5, location: { lat: 45.0, lng: 7.0, radiusM: 200 } },
   { id: 'garage', name: 'Home garage', color: 'blue', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [20, 10, 5, 2.5], stackIncrement: 2.5, location: { lat: 45.02, lng: 7.03, radiusM: 100 } },
   { id: 'office', name: 'Office gym', color: 'green', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 15, weights: [] }], plates: [20, 10, 5, 2.5], stackIncrement: 7 },
 ];
@@ -39,11 +48,20 @@ const exercises: Exercise[] = [
   ex('fly', 'Fly (cable)', 'cable', ['chest']),
 ];
 
+// A cable stack of 10 lb plates plus a 2.3 kg add-on, and a second machine that steps by 5 kg.
+const cable1 = [54.3, 56.6, 59, 61.3, 63.6, 66, 68.3, 70.6, 73];
+const cable2 = rangeWeights(20, 100, 5, W);
+
 const setups: GymSetup[] = [
   { gymId: 'iron', exerciseId: 'legpress', note: 'Hammer Strength plate-loaded. Seat 4, feet high.', increment: 10 },
   { gymId: 'garage', exerciseId: 'legpress', note: 'Vertical sled, back pad at 3rd hole.' },
   { gymId: 'iron', exerciseId: 'legcurl', note: 'Technogym. Back 5, shin pad 2.' },
-  { gymId: 'iron', exerciseId: 'pulldown', note: 'Wide bar, thigh pad 3.', increment: 2.5 },
+  { gymId: 'iron', exerciseId: 'pulldown', note: 'Wide bar, thigh pad 3.', increment: 2.5,
+    machines: [
+      { id: 'cable1', name: 'Cable 1', note: 'Near the mirrors, seat 4.', weights: cable1 },
+      { id: 'cable2', name: 'Cable 2', weights: cable2 },
+    ],
+  },
   { gymId: 'office', exerciseId: 'pulldown', note: 'Only a V-handle, use neutral grip.' },
   { gymId: 'iron', exerciseId: 'calf', note: 'Shoulder pads at 6.' },
 ];
@@ -128,14 +146,21 @@ function buildSessions(now: Date): Session[] {
           const b0 = base[it.exerciseId];
           const start = typeof b0 === 'number' ? b0 : b0[gymId];
           const setup = setups.find((s) => s.gymId === gymId && s.exerciseId === it.exerciseId);
-          const step = incrementFor(exercises.find((e) => e.id === it.exerciseId)!, gym, setup);
-          const top = roundTo(start * (1 + progress * 0.12), step);
+          const exercise = exercises.find((e) => e.id === it.exerciseId)!;
+          const step = incrementFor(exercise, gym, setup);
+          // Old workouts at Iron District have no machine; later ones alternate between the two cables.
+          const machineId = setup?.machines && progress >= 0.4 ? setup.machines[id % 2].id : undefined;
+          // Dumbbells and cables follow the weights that exist; the rest round to the step.
+          const ladder = ladderFor(exercise, gym, setup, machineId);
+          const fit = (w: number) => (ladder.kind === 'list' || exercise.equipment === 'dumbbell'
+            ? snapWeight(w, ladder, 'down') : roundTo(w, step));
+          const top = fit(start * (1 + progress * 0.12));
           const sets: LoggedSet[] = [];
           let sid = 0;
           const mk = (type: LoggedSet['type'], weight: number, reps: number, rir?: number): LoggedSet =>
             ({ id: `${id}-${it.exerciseId}-${sid++}`, type, weight, reps, rir, done: true });
           if (it.warmup === 'auto') {
-            for (const pct of [0.4, 0.6, 0.8]) sets.push(mk('warmup', roundTo(top * pct, step), pct < 0.7 ? 5 : 3));
+            for (const pct of [0.4, 0.6, 0.8]) sets.push(mk('warmup', fit(top * pct), pct < 0.7 ? 5 : 3));
           }
           if (it.scheme.kind === 'straight') {
             for (let i = 0; i < it.scheme.sets; i++) {
@@ -148,7 +173,7 @@ function buildSessions(now: Date): Session[] {
               sets.push({ ...mk('working', top, 0), durationSec: sec });
             }
           }
-          return { exerciseId: it.exerciseId, sets };
+          return { exerciseId: it.exerciseId, sets, ...(machineId ? { machineId } : {}) };
         }),
       }));
       sessions.push({

@@ -97,6 +97,33 @@ newest first. Removing an exercise from the workout in progress keeps it in `app
 (`undoRemoveExercise`). The summary compares each exercise with the previous workout (`logic/compare.ts`). Show sets with `setText()` (src/lib/format.ts) and records with `recordText()`,
 never by hand, so "BW +10 kg × 6" and "45 s" stay consistent.
 
+## Equipment, machines and weight lists (snapshot 7)
+
+- `Gym.kits: Kit[]` replaced `Gym.bar`: a kit is a bar (`bar` weight, loaded with the gym's plates) or a fixed
+  `weights` set, for `equipment` barbell/dumbbell/other. Loading a snapshot ≤ 6 turns the old bar into one
+  `Barbell` kit (`validate.ts`). `GymSetup.kitId` is the kit an exercise uses at a gym; `GymSetup.machines` holds
+  `Machine { id, name, note?, weights }`; `SessionExercise.machineId` is the machine used (missing = Unknown).
+  Machines follow the exercise's `gymSpecific` flag; turning it off ignores `machineId`s without deleting them.
+- `validate.ts` normalises kits and machines (sorted unique weights, unique ids and names, unresolved `kitId` /
+  `machineId` dropped). List sizes are in `LIMITS` (`kits`, `machines`, `weights`); every write path clamps.
+- `logic/weights.ts` owns the **ladder**: `ladderFor` gives a list (selected machine with weights, or a
+  non-bar kit) or a grid (bar weight, step 2 × smallest plate; else `incrementFor` from 0). `stepWeight`,
+  `snapWeight` (down, up, below), suggestions, warm-ups and drop sets all go through it; don't compute steps
+  elsewhere. Past a list's ends, + and − repeat the last or first gap.
+- `logic/machines.ts`: default machine (newest history entry at that gym), `learnWeights` for "Fill from history"
+  (weights in ≥ 2 workouts), `machineUse`, `moveToUnknown` (deleting a machine). Ticking a set adds an unknown
+  weight to a machine's list only (not to kits, not on Unknown). `logic/kits.ts`: `cleanKits` for gym edits.
+- History, suggestions, records, charts and the summary of gym-specific exercises are keyed by gym **and
+  machine**; a machine with no history borrows Unknown's for suggestions. `sessionRecords` groups by exercise and
+  machine, and record text names the machine. Changing bar or set doesn't split history.
+- Gym change (in a workout or on a saved one): unticked exercises get the new gym's default machine, exercises
+  with ticked sets go to Unknown, and the confirm says so.
+- `shortName(ex)` (`format.ts`) drops the equipment word from the bracketed part ("Curl (dumbbell, incline)" →
+  "Curl (incline)"); show it with the equipment icon on screen, but use the full name in text-only places
+  (media notification, rest timer label, aria labels, chart legends, native selects) and in search.
+- `planMerge` keeps an existing gym's kits, merges setups' machines by normalised name (weights unioned) and
+  remaps imported `machineId`s.
+
 ## Rest timer and sound
 
 - Which rest follows a set is `restAfter` in `logic/rest.ts`: workout or routine rest, then the exercise default,

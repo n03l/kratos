@@ -13,6 +13,18 @@ describe('parseBackup', () => {
     expect(roundTrip(starter())).toEqual(starter());
   });
 
+  it('sample data has equipment, two cable machines and Unknown history', () => {
+    const s = roundTrip(seed(new Date('2026-10-26T12:00:00Z')));
+    const iron = s.gyms.find((g) => g.id === 'iron')!;
+    expect(iron.kits.map((k) => k.name)).toEqual(['Barbell', 'EZ bar', 'Dumbbells']);
+    expect(iron.kits[2].weights).toContain(12.5);
+    const setup = s.setups.find((x) => x.gymId === 'iron' && x.exerciseId === 'pulldown')!;
+    expect(setup.machines?.map((m) => m.name)).toEqual(['Cable 1', 'Cable 2']);
+    const used = new Set(s.sessions.filter((x) => x.gymId === 'iron')
+      .flatMap((x) => x.blocks.flatMap((b) => b.items.filter((i) => i.exerciseId === 'pulldown').map((i) => i.machineId))));
+    expect(used).toEqual(new Set([undefined, 'cable1', 'cable2']));
+  });
+
   it('never copies unknown keys, including __proto__', () => {
     const text = JSON.stringify(starter()).replace(`{"version":${SNAPSHOT_VERSION},`, `{"version":${SNAPSHOT_VERSION},"__proto__":{"polluted":true},"extra":1,`);
     const out = parseBackup(text) as unknown as Record<string, unknown>;
