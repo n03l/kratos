@@ -7,6 +7,7 @@ import {
 } from '../model';
 import { uid } from '../id';
 import { cleanWeights } from '../logic/weights';
+import { uniqueName } from '../logic/machines';
 
 /**
  * Validation for imported backups. The file is untrusted: every object is rebuilt from known fields only
@@ -113,17 +114,12 @@ const weightList = (v: unknown): number[] => (Array.isArray(v) ? cleanWeights(v,
  */
 function uniqueNamed<T extends { id: string; name: string }>(list: T[]): T[] {
   const ids = new Set<string>();
-  const names = new Set<string>();
+  const names: string[] = [];
   for (const x of list) {
     if (ids.has(x.id)) x.id = uid();
     ids.add(x.id);
-    let name = x.name;
-    for (let n = 2; names.has(name.toLowerCase()); n++) {
-      const suffix = ` ${n}`;
-      name = `${x.name.slice(0, NAME - suffix.length).trimEnd()}${suffix}`;
-    }
-    x.name = name;
-    names.add(name.toLowerCase());
+    x.name = uniqueName(x.name, names);
+    names.push(x.name);
   }
   return list;
 }
