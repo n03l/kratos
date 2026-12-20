@@ -116,12 +116,20 @@ export function historyIndex(sessions: Session[]): Map<string, HistoryEntry[]> {
   return index;
 }
 
-/** Sessions containing an exercise, newest first; restricted to one gym when `gymId` is given. */
+/** Which machine's entries to keep: undefined = all, null = Unknown (none chosen), a string = that machine. */
+export type MachineFilter = undefined | null | string;
+
+/**
+ * Sessions containing an exercise, newest first; restricted to one gym when `gymId` is given. For a gym-specific
+ * exercise at a gym, `machine` narrows it to one machine (an entry without one counts as Unknown).
+ */
 export function exerciseHistory(
-  sessions: Session[], ex: Exercise, gymId: string | null, index = historyIndex(sessions),
+  sessions: Session[], ex: Exercise, gymId: string | null, index = historyIndex(sessions), machine?: MachineFilter,
 ): HistoryEntry[] {
-  const all = index.get(ex.id) ?? [];
-  return gymId ? all.filter((h) => h.session.gymId === gymId) : all;
+  let list = index.get(ex.id) ?? [];
+  if (gymId) list = list.filter((h) => h.session.gymId === gymId);
+  if (ex.gymSpecific && gymId && machine !== undefined) list = list.filter((h) => (h.entry.machineId ?? null) === machine);
+  return list;
 }
 
 export const workSets = (sets: LoggedSet[]) =>

@@ -2,7 +2,7 @@
   import Chart from '../lib/components/Chart.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
-  import { addBodyEntry, db, exercise, gym, historyByExercise } from '../lib/store.svelte';
+  import { addBodyEntry, db, exercise, gym, historyByExercise, machineNameFor } from '../lib/store.svelte';
   import { dayLabel } from '../lib/format';
   import { formatWeight } from '../lib/logic/training';
   import { recordText, sessionRecords } from '../lib/logic/records';
@@ -110,7 +110,7 @@
           <Icon name="trophy" size={20} />
           <a class="grow" href="#/exercises/{encodeURIComponent(r.exerciseId)}">
             <span class="h3">{ex?.name}</span>
-            <span class="small muted">{recordText(r, ex)}, {dayLabel(s.startedAt)}{ex?.gymSpecific ? ` at ${gym(s.gymId)?.name}` : ''}</span>
+            <span class="small muted">{recordText(r, ex)}, {dayLabel(s.startedAt)}{ex?.gymSpecific ? ` at ${gym(s.gymId)?.name}` : ''}{machineNameFor(r.exerciseId, s.gymId, r.machineId) ? `, ${machineNameFor(r.exerciseId, s.gymId, r.machineId)}` : ''}</span>
           </a>
         </li>
       {:else}

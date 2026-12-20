@@ -4,9 +4,9 @@ import type {
   Snapshot,
 } from './model';
 import {
-  dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type Suggestion,
+  dropWeight, exerciseHistory, historyIndex, type MachineFilter, incrementFor, suggestNext, warmupSets, type Suggestion,
 } from './logic/training';
-import { barWeight, cleanWeights, ladderFor, type Ladder } from './logic/weights';
+import { barWeight, cleanWeights, ladderFor, machineOf, type Ladder } from './logic/weights';
 import { restAfter, restCues, upNext, type RestContext } from './logic/rest';
 import { formatDistance, gymAt, type Fix } from './logic/geo';
 import { deleteExercise } from './logic/library';
@@ -328,20 +328,29 @@ const history = $derived(historyIndex(app.data?.sessions ?? []));
 /** Each exercise's logged entries, newest first (see historyIndex). */
 export const historyByExercise = () => history;
 
-export function historyFor(ex: Exercise, gymId: string, allGyms = false) {
-  return exerciseHistory(db().sessions, ex, ex.gymSpecific && !allGyms ? gymId : null, history);
+export function historyFor(ex: Exercise, gymId: string, allGyms = false, machine?: MachineFilter) {
+  return exerciseHistory(db().sessions, ex, ex.gymSpecific && !allGyms ? gymId : null, history, machine);
 }
 
+const hasWork = (h: { entry: { sets: LoggedSet[] } }) => h.entry.sets.some((x) => x.done && x.type !== 'warmup');
+
+/** The name of a machine at a gym for an exercise, for record and history lines; undefined for Unknown or a removed one. */
+export const machineNameFor = (exerciseId: string, gymId: string, machineId: string | undefined) =>
+  machineOf(setupFor(exerciseId, gymId), machineId)?.name;
+
 /** Sets from the last workout that had more than warmups (a warmup-only workout says nothing about targets). */
-export function lastSets(ex: Exercise, gymId: string): LoggedSet[] | undefined {
-  return historyFor(ex, gymId).find((h) => h.entry.sets.some((x) => x.done && x.type !== 'warmup'))?.entry.sets;
+export function lastSets(ex: Exercise, gymId: string, machineId?: string, anyMachine = false): LoggedSet[] | undefined {
+  if (anyMachine) return historyFor(ex, gymId).find(hasWork)?.entry.sets;
+  // Unknown (no machine) is its own track; a machine with no history yet borrows it.
+  const own = machineId === undefined ? undefined : historyFor(ex, gymId, false, machineId).find(hasWork);
+  return (own ?? historyFor(ex, gymId, false, null).find(hasWork))?.entry.sets;
 }
 
 export function suggestionFor(plan: PlannedExercise | undefined, ex: Exercise, gymId: string, machineId?: string): Suggestion | null {
   if (!plan) return null;
   const g = gym(gymId);
   if (!g) return null;
-  return suggestNext(plan, lastSets(ex, gymId), ladderOf(ex, g, machineId), stepFor(ex, g));
+  return suggestNext(plan, lastSets(ex, gymId, machineId), ladderOf(ex, g, machineId), stepFor(ex, g));
 }
 
 const blankSet = (type: SetType, weight = 0, reps = 0): LoggedSet => ({ id: uid(), type, weight, reps, done: false });
@@ -365,7 +374,7 @@ export function defaultPlan(ex: Exercise, g: Gym): PlannedExercise {
 
 function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym, machineId?: string): LoggedSet[] {
   const ladder = ladderOf(ex, g, machineId);
-  const last = lastSets(ex, g.id);
+  const last = lastSets(ex, g.id, machineId);
   const s = suggestNext(plan, last, ladder, stepFor(ex, g));
   const scheme = plan.scheme;
   const weight = s?.weight ?? 0;

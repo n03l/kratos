@@ -29,7 +29,7 @@
   const archivedList = $derived(matching.filter((e) => e.archived));
 
   function topSet(e: Exercise) {
-    const sets = lastSets(e, app.gymId)?.filter((s) => s.type !== 'warmup');
+    const sets = lastSets(e, app.gymId, undefined, true)?.filter((s) => s.type !== 'warmup');
     if (!sets?.length) return null;
     const top = sets.reduce((a, b) => (b.weight > a.weight || (b.weight === a.weight && amount(b) > amount(a)) ? b : a));
     return setText(top, e).replace(' kg', '');

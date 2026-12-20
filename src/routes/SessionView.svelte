@@ -5,7 +5,7 @@
   import SetEditor from '../lib/components/SetEditor.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
   import {
-    addSavedExercise, addSavedSet, currentGym, db, deleteSession, exercise, gym, gymColor, historyByExercise, historyFor,
+    addSavedExercise, addSavedSet, machineNameFor, currentGym, db, deleteSession, exercise, gym, gymColor, historyByExercise, historyFor,
     removeSavedExercise, removeSavedSet, updateSessionDetails, type SessionDetails,
   } from '../lib/store.svelte';
   import { duration, timeLabel, tonnes } from '../lib/format';
@@ -33,7 +33,7 @@
     if (!s) return out;
     s.blocks.forEach((b, bi) => b.items.forEach((it, ii) => {
       const ex = exercise(it.exerciseId);
-      const v = ex ? versusLast(it.sets, previousEntry(historyFor(ex, s.gymId), s)) : null;
+      const v = ex ? versusLast(it.sets, previousEntry(historyFor(ex, s.gymId, false, it.machineId ?? null), s)) : null;
       if (v) out.set(`${bi}-${ii}`, v);
     }));
     return out;
@@ -178,7 +178,7 @@
               <span class="grow">
                 <span class="h3">{ex?.name}</span>
                 <span class="small muted">
-                  {recordText(r, ex)}{ex?.gymSpecific ? ` at ${g?.name}` : ''}
+                  {recordText(r, ex)}{ex?.gymSpecific ? ` at ${g?.name}` : ''}{machineNameFor(r.exerciseId, s.gymId, r.machineId) ? `, ${machineNameFor(r.exerciseId, s.gymId, r.machineId)}` : ''}
                 </span>
               </span>
             </li>

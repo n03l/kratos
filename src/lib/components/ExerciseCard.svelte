@@ -25,7 +25,7 @@
   const gymId = $derived(app.active?.gymId ?? app.gymId);
   const g = $derived(gym(gymId)!);
   const note = $derived(ex.gymSpecific ? setupNote(ex.id, gymId) : undefined);
-  const previous = $derived(lastSets(ex, gymId) ?? []);
+  const previous = $derived(lastSets(ex, gymId, item.machineId) ?? []);
   const suggestion = $derived(suggestionFor(item.plan, ex, gymId, item.machineId));
   const warmups = $derived(item.sets.filter((s) => s.type === 'warmup'));
   const warmupsDone = $derived(warmups.length > 0 && warmups.every((s) => s.done));

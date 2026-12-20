@@ -97,6 +97,24 @@ describe('exerciseHistory', () => {
   });
 });
 
+describe('exerciseHistory by machine', () => {
+  const ent = (id: string, day: string, machineId?: string) => ({
+    id, name: 'x', startedAt: day, durationMin: 60, gymId: 'a',
+    blocks: [{ id: 'b', items: [{ exerciseId: 'lp', sets: [set(100, 10)], ...(machineId ? { machineId } : {}) }] }],
+  });
+  const all = [ent('1', '2026-01-01', 'A'), ent('2', '2026-01-02', 'B'), ent('3', '2026-01-03'), ent('4', '2026-01-04', 'A')];
+  const ids = (m?: string | null) => exerciseHistory(all, press, 'a', undefined, m).map((h) => h.session.id);
+  it('keeps all, Unknown only, or one machine', () => {
+    expect(ids(undefined)).toEqual(['4', '3', '2', '1']);
+    expect(ids(null)).toEqual(['3']);
+    expect(ids('A')).toEqual(['4', '1']);
+  });
+  it('ignores the machine for exercises that are not gym-specific or without a gym', () => {
+    expect(exerciseHistory(all, press, null, undefined, 'A')).toHaveLength(4);
+    expect(exerciseHistory(all, { ...press, gymSpecific: false }, 'a', undefined, 'A')).toHaveLength(4);
+  });
+});
+
 describe('formatWeight', () => {
   it('drops needless decimals', () => {
     expect(formatWeight(100)).toBe('100');
