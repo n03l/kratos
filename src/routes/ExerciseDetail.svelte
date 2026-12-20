@@ -1,6 +1,7 @@
 <script lang="ts">
   import Chart, { type Point } from '../lib/components/Chart.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import ExerciseName from '../lib/components/ExerciseName.svelte';
   import {
     app, db, deleteExerciseById, exercise, setMeasure, gym, gymColor, historyFor, restoreExercise, saveExercise, setExerciseArchived,
     setSetupIncrement, setSetupNote, setupIncrement, setupNote,
@@ -116,7 +117,7 @@
       <a class="back" href="#/exercises"><Icon name="back" size={20} /> Exercises</a>
       <div class="title-row">
         <div class="grow-col">
-          <h1 class="title name">{ex.name}</h1>
+          <h1 class="title name"><ExerciseName {ex} size={22} /></h1>
           <p class="muted cap meta">{exerciseMeta(ex)}</p>
         </div>
         {#if ex.muscles.length}

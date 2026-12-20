@@ -10,6 +10,7 @@
   import { formatRest } from '../logic/rest';
   import RestPicker from './RestPicker.svelte';
   import Icon from './Icon.svelte';
+  import ExerciseName from './ExerciseName.svelte';
   import PlateStrip from './PlateStrip.svelte';
   import SetEditor from './SetEditor.svelte';
   import SetRow from './SetRow.svelte';
@@ -117,7 +118,7 @@
       {#if label}<span class="ss num" aria-hidden="true">{label}</span>{/if}
       <span class="done-mark" aria-hidden="true"><Icon name="check" size={16} /></span>
       <span class="fold-text">
-        <span class="h3 name">{ex.name}</span>
+        <span class="h3 name"><ExerciseName {ex} /></span>
         <span class="small muted num">{setsSummary(item.sets, ex) || 'Warmups only'}</span>
       </span>
       <Icon name="down" size={18} />
@@ -126,7 +127,7 @@
   <header class="head">
     {#if label}<span class="ss num" aria-label="Superset {label}">{label}</span>{/if}
     <div class="titles">
-      <a class="h3 name" href="#/exercises/{encodeURIComponent(ex.id)}">{ex.name}</a>
+      <a class="h3 name" href="#/exercises/{encodeURIComponent(ex.id)}"><ExerciseName {ex} /></a>
       <div class="meta small">
         <span>{schemeText()}</span>
         {#if !inSuperset}

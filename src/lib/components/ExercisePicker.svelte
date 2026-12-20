@@ -2,7 +2,8 @@
   import { db, exercise } from '../store.svelte';
   import Sheet from './Sheet.svelte';
   import Icon from './Icon.svelte';
-  import { byName, exerciseMeta } from '../format';
+  import ExerciseName from './ExerciseName.svelte';
+  import { byName, exerciseMeta, matchesSearch } from '../format';
   import type { Exercise } from '../model';
 
   let { open = $bindable(false), onpick }: { open: boolean; onpick: (exerciseId: string) => void } = $props();
@@ -11,7 +12,7 @@
   const found = $derived(
     db().exercises
       .filter((e) => !e.archived)
-      .filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase()) || e.muscles.some((m) => m.startsWith(q.trim().toLowerCase())))
+      .filter((e) => matchesSearch(e, q) || e.muscles.some((m) => m.startsWith(q.trim().toLowerCase())))
       .sort(byName),
   );
   const searching = $derived(!!q.trim());
@@ -39,7 +40,7 @@
 {#snippet row(e: Exercise)}
   <li>
     <button class="pick" onclick={() => { onpick(e.id); open = false; q = ''; }}>
-      <span class="name">{e.name}</span>
+      <span class="name"><ExerciseName ex={e} /></span>
       <span class="small muted">{exerciseMeta(e)}</span>
     </button>
   </li>

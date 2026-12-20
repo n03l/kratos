@@ -1,6 +1,7 @@
 <script lang="ts">
   import ExercisePicker from '../lib/components/ExercisePicker.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import ExerciseName from '../lib/components/ExerciseName.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
   import { db, exercise, setRoutineArchived, uid } from '../lib/store.svelte';
   import { navigate } from '../lib/router.svelte';
@@ -174,9 +175,10 @@
             </div>
           {/if}
           {#each b.items as p, ii (p.exerciseId + ii)}
+            {@const pe = exercise(p.exerciseId)}
             <div class="item">
               <button class="grow plain" onclick={() => { editing = p; editOpen = true; }}>
-                <span class="h3 name">{#if letters[bi]}<span class="tag num">{letters[bi]}{ii + 1}</span>{/if}{exercise(p.exerciseId)?.name ?? 'Unknown'}</span>
+                <span class="h3 name">{#if letters[bi]}<span class="tag num">{letters[bi]}{ii + 1}</span>{/if}{#if pe}<ExerciseName ex={pe} />{:else}Unknown{/if}</span>
                 <span class="small muted">{summary(p)}</span>
               </button>
               <button class="icon-btn" onclick={() => { menuAt = { bi, ii }; menuOpen = true; }}

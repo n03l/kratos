@@ -1,6 +1,7 @@
 <script lang="ts">
   import ExercisePicker from '../lib/components/ExercisePicker.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import ExerciseName from '../lib/components/ExerciseName.svelte';
   import MuscleMap from '../lib/components/MuscleMap.svelte';
   import SetEditor from '../lib/components/SetEditor.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
@@ -177,7 +178,7 @@
             <li>
               <Icon name="trophy" size={20} />
               <span class="grow">
-                <span class="h3">{ex?.name}</span>
+                <span class="h3">{#if ex}<ExerciseName {ex} />{/if}</span>
                 <span class="small muted">
                   {recordText(r, ex)}{ex?.gymSpecific ? ` at ${g?.name}` : ''}{m ? `, ${m}` : ''}
                 </span>
@@ -198,7 +199,7 @@
             {@const v = versus.get(`${bi}-${ii}`)}
             <article class="ex">
               <div class="exhead">
-                <a class="h3 exname" href="#/exercises/{encodeURIComponent(it.exerciseId)}">{ex?.name ?? 'Deleted exercise'}</a>
+                <a class="h3 exname" href="#/exercises/{encodeURIComponent(it.exerciseId)}">{#if ex}<ExerciseName {ex} />{:else}Deleted exercise{/if}</a>
                 {#if v}
                   <span class="vs small num {v.change}">{v.change === 'same' ? 'Same as last time' : `${v.text} on last time`}</span>
                 {/if}

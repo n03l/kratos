@@ -1,6 +1,7 @@
 <script lang="ts">
   import Chart from '../lib/components/Chart.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import ExerciseName from '../lib/components/ExerciseName.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
   import { addBodyEntry, db, exercise, gym, historyByExercise, machineNameFor } from '../lib/store.svelte';
   import { dayLabel } from '../lib/format';
@@ -87,7 +88,7 @@
           <li>
             <a class="lift" href="#/exercises/{encodeURIComponent(l.exercise.id)}"
               aria-label="{l.exercise.name}: estimated max {l.latest.toFixed(1)} kg, {l.change >= 0 ? 'up' : 'down'} {Math.abs(l.change).toFixed(1)} kg in 4 weeks">
-              <span class="lname">{l.exercise.name}</span>
+              <span class="lname"><ExerciseName ex={l.exercise} /></span>
               <Sparkline points={l.points} />
               <span class="lval">
                 <span class="num lnum">{l.latest.toFixed(1)}<span class="lunit">kg</span></span>
@@ -110,7 +111,7 @@
         <li class="rec">
           <Icon name="trophy" size={20} />
           <a class="grow" href="#/exercises/{encodeURIComponent(r.exerciseId)}">
-            <span class="h3">{ex?.name}</span>
+            <span class="h3">{#if ex}<ExerciseName {ex} />{/if}</span>
             <span class="small muted">{recordText(r, ex)}, {dayLabel(s.startedAt)}{ex?.gymSpecific ? ` at ${gym(s.gymId)?.name}` : ''}{m ? `, ${m}` : ''}</span>
           </a>
         </li>

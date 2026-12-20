@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseSeconds, seconds, setText, setsSummary, timeLabel } from './format';
+import type { Equipment } from './model';
+import { equipmentIcon, matchesSearch, parseSeconds, seconds, setText, setsSummary, shortName, timeLabel } from './format';
 
 describe('timeLabel', () => {
   it('shows the local start time with minutes', () => {
@@ -59,5 +60,38 @@ describe('setsSummary', () => {
     expect(setsSummary([{ ...set(0, 0), durationSec: 45 }, { ...set(0, 0), durationSec: 50 }], { equipment: 'bodyweight', measure: 'time' }))
       .toBe('45 s, 50 s');
     expect(setsSummary([set(20, 10, 'warmup')], bar)).toBe('');
+  });
+});
+
+describe('shortName', () => {
+  const n = (name: string, equipment: Equipment) => shortName({ name, equipment });
+  it('removes the exercise’s own equipment word from the brackets', () => {
+    expect(n('Curl (dumbbell, incline)', 'dumbbell')).toBe('Curl (incline)');
+    expect(n('Row (seated cable)', 'cable')).toBe('Row (seated)');
+    expect(n('Squat (hack machine)', 'machine')).toBe('Squat (hack)');
+    expect(n('Curl (dumbbell)', 'dumbbell')).toBe('Curl');
+    expect(n('Shrug (Smith machine)', 'machine')).toBe('Shrug (Smith)');
+  });
+  it('keeps other words and other equipment words', () => {
+    expect(n('Curl (EZ-bar, preacher)', 'barbell')).toBe('Curl (EZ-bar, preacher)');
+    expect(n('Lat pulldown', 'cable')).toBe('Lat pulldown');
+    expect(n('Curl (cable)', 'dumbbell')).toBe('Curl (cable)');
+    expect(n('Pull-up (neutral grip)', 'bodyweight')).toBe('Pull-up (neutral grip)');
+  });
+});
+
+describe('matchesSearch', () => {
+  it('matches the full name or the equipment, ignoring case', () => {
+    const curl = { name: 'Curl (dumbbell, incline)', equipment: 'dumbbell' as const };
+    expect(matchesSearch(curl, 'dumb')).toBe(true);
+    expect(matchesSearch(curl, ' INCLINE ')).toBe(true);
+    expect(matchesSearch({ name: 'Curl (incline)', equipment: 'dumbbell' }, 'dumb')).toBe(true);
+    expect(matchesSearch(curl, 'cable')).toBe(false);
+  });
+});
+
+describe('equipmentIcon', () => {
+  it('has an icon named after each equipment', () => {
+    for (const e of ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'other'] as const) expect(equipmentIcon(e)).toBe(e);
   });
 });

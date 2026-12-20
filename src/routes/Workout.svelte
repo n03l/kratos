@@ -1,6 +1,7 @@
 <script lang="ts">
   import ExerciseCard from '../lib/components/ExerciseCard.svelte';
   import ExercisePicker from '../lib/components/ExercisePicker.svelte';
+  import ExerciseName from '../lib/components/ExerciseName.svelte';
   import GymChip from '../lib/components/GymChip.svelte';
   import Icon from '../lib/components/Icon.svelte';
   import Sheet from '../lib/components/Sheet.svelte';
@@ -219,7 +220,8 @@
         <p class="muted">{doneCount} {doneCount === 1 ? 'set' : 'sets'} logged. {unloggedCount} {unloggedCount === 1 ? 'set isn’t' : 'sets aren’t'} ticked:</p>
         <ul class="unticked">
           {#each unlogged as u (u.item)}
-            <li><span>{exercise(u.item.exerciseId)?.name ?? 'Exercise'}</span><span class="num muted">{u.sets.length} {u.sets.length === 1 ? 'set' : 'sets'}</span></li>
+            {@const ue = exercise(u.item.exerciseId)}
+            <li><span>{#if ue}<ExerciseName ex={ue} />{:else}Exercise{/if}</span><span class="num muted">{u.sets.length} {u.sets.length === 1 ? 'set' : 'sets'}</span></li>
           {/each}
         </ul>
       {:else}

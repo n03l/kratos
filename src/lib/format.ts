@@ -1,3 +1,6 @@
+import type { IconName } from './components/Icon.svelte';
+import type { Equipment } from './model';
+
 const DAY = 86_400_000;
 
 // Building a date formatter is slow; long history lists format hundreds of dates.
@@ -51,6 +54,24 @@ export function clock(ms: number): string {
 /** Sort exercise names so "Curl (dumbbell)" comes before "Curl (dumbbell, incline)". */
 export const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base', ignorePunctuation: true });
+
+/** The name without the exercise's own equipment word in the brackets: "Curl (dumbbell, incline)" → "Curl (incline)". */
+export function shortName(ex: { name: string; equipment: Equipment }): string {
+  if (ex.equipment === 'bodyweight' || ex.equipment === 'other') return ex.name;
+  const word = new RegExp(`\\b${ex.equipment}\\b`, 'gi');
+  return ex.name.replace(/\(([^)]*)\)/, (_, inner: string) => {
+    const rest = inner.split(',').map((part) => part.replace(word, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
+    return rest ? `(${rest})` : '';
+  }).replace(/\s+/g, ' ').trim();
+}
+
+export const equipmentIcon = (e: Equipment): IconName => e;
+
+/** Search by full name or equipment, ignoring case. */
+export function matchesSearch(ex: { name: string; equipment: string }, q: string): boolean {
+  const needle = q.trim().toLowerCase();
+  return ex.name.toLowerCase().includes(needle) || ex.equipment.includes(needle);
+}
 
 /** "Dumbbell, biceps": equipment and muscles, skipping what's missing. */
 export const exerciseMeta = (e: { equipment: string; muscles: string[] }) => [e.equipment, ...e.muscles].join(', ');
