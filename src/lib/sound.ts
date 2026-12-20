@@ -2,7 +2,7 @@
 //
 // Cues are scheduled ahead on the audio clock rather than played from a JS timer: in the background Chrome
 // throttles timers to once a second and lets a silent audio output go to sleep, which made the first beep late.
-// A near-silent tone keeps the output awake while a countdown runs.
+// An inaudible tone keeps the page playing (and so running) while a countdown runs; see keepAwake.
 
 import type { Cue } from './logic/rest';
 
@@ -101,12 +101,16 @@ export function scheduleCues(endsAt: number, cues: Cue[], opts: CueOptions) {
   keepAwake(c, Math.max(0, (endsAt - now) / 1000) + 1);
 }
 
-/** Keep the output from sleeping until `untilSec` from now: a 40 Hz tone at about -80 dB, far below hearing. */
+/**
+ * Keep the page playing until `untilSec` from now: a 40 Hz tone phone speakers can't reproduce and ears barely
+ * hear. It must stay above Chrome's silence threshold (-72.25 dBFS RMS), or Chrome counts the tab as silent and
+ * may freeze it in the background, beeps included. 0.0007 is about -66 dBFS RMS.
+ */
 function keepAwake(c: AudioContext, untilSec: number) {
   const osc = c.createOscillator();
   const gain = c.createGain();
   osc.frequency.value = 40;
-  gain.gain.value = 0.0001;
+  gain.gain.value = 0.0007;
   osc.connect(gain).connect(c.destination);
   osc.start();
   osc.stop(c.currentTime + untilSec);

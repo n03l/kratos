@@ -107,8 +107,9 @@ never by hand, so "BW +10 kg × 6" and "45 s" stay consistent.
   cue) and returns to `/workout` (`RestBar.svelte`), unless the next set's editor is open.
 - The store schedules the cues (`scheduleCountdown`) whenever the rest or set timer changes. `sound.ts` plays them
   on the `AudioContext` clock, scheduled ahead, because background tabs throttle JS timers and a silent output
-  sleeps (the first beep used to arrive late). A near-silent 40 Hz tone keeps the output awake while a countdown
-  runs. Components only vibrate; don't play cue sounds from `$effect`s.
+  sleeps (the first beep used to arrive late). An inaudible 40 Hz tone keeps the output awake while a countdown
+  runs; keep it above Chrome's silence threshold (-72.25 dBFS RMS), or Chrome treats the tab as silent and may
+  freeze it in the background. Components only vibrate; don't play cue sounds from `$effect`s.
 - With `pauseMusic`, the final cues are a generated WAV (under 5 s, with a 1 s lead-in) played through `<audio>`,
   so Chrome on Android takes transient audio focus and music apps pause. A late start seeks into the lead-in to
   stay on time. A JS timer starts the clip and can fire late in the background, so the same cues are also
