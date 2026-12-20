@@ -8,12 +8,14 @@
 
   let pending = $state<string | null>(null);
   let confirmOpen = $state(false);
-  const lost = $derived(pending ? machinesLostOnGymSwitch(pending) : 0);
+  // Kept while the sheet closes, so the title and count don't change under it.
+  let target = $state({ name: '', lost: 0 });
 
   /** Switch gym; exercises with logged sets would lose their machine, so ask first. */
   export function choose(id: string) {
     if (machinesLostOnGymSwitch(id) > 0) {
       pending = id;
+      target = { name: gym(id)?.name ?? 'this gym', lost: machinesLostOnGymSwitch(id) };
       confirmOpen = true;
       return;
     }
@@ -54,9 +56,9 @@
   <a class="btn ghost block manage" href="#/more" onclick={() => (open = false)}>Manage gyms</a>
 </Sheet>
 
-<Sheet bind:open={confirmOpen} title="Switch to {gym(pending ?? '')?.name ?? 'this gym'}?">
+<Sheet bind:open={confirmOpen} title="Switch to {target.name}?">
   <div class="stack">
-    <p class="muted">{lost} {lost === 1 ? 'exercise' : 'exercises'} with logged sets will move to Unknown machine.</p>
+    <p class="muted">{target.lost} {target.lost === 1 ? 'exercise' : 'exercises'} with logged sets will move to Unknown machine.</p>
     <button class="btn primary block" onclick={confirmSwitch}>Switch gym</button>
     <button class="btn ghost block" onclick={() => (confirmOpen = false)}>Keep {current?.name}</button>
   </div>

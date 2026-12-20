@@ -8,13 +8,14 @@
   /** Sheet content: an exercise's machines at a gym (pick one or Unknown, or add one), or its free-weight kits. */
   let {
     ex, gymId, selected, locked, onpick,
-  }: { ex: Exercise; gymId: string; selected?: string; locked: boolean; onpick: (id: string | undefined) => void } = $props();
+  }: { ex: Exercise; gymId: string; selected?: string; locked: boolean; /** Returns false when the change was refused (a set got ticked). */ onpick: (id: string | undefined) => boolean } = $props();
 
   const g = $derived(gym(gymId));
   const machines = $derived(ex.gymSpecific ? machinesFor(ex.id, gymId) : []);
   const kits = $derived(!ex.gymSpecific && g ? kitsFor(ex, g) : []);
   const usual = $derived(ex.gymSpecific ? defaultMachine(ex, gymId) : undefined);
 
+  const lockedText = 'Sets are logged. Change the machine on the saved workout.';
   let name = $state('');
   let error = $state('');
 
@@ -22,8 +23,7 @@
     const made = addMachine(ex.id, gymId, name);
     if (typeof made === 'string') {
       name = '';
-      error = '';
-      onpick(made);
+      error = onpick(made) ? '' : lockedText;
     } else error = made.error;
   }
 
@@ -32,7 +32,7 @@
 
 {#if ex.gymSpecific}
   {#if locked}
-    <p class="muted small lock">Sets are logged. Change the machine on the saved workout.</p>
+    <p class="muted small lock">{lockedText}</p>
   {/if}
   <ul class="list" role="radiogroup" aria-label="Machine">
     {#each machines as m (m.id)}
@@ -51,7 +51,7 @@
     <li>
       <label class="opt" class:off={locked}>
         <input type="radio" name="machine" checked={selected === undefined} disabled={locked} onchange={() => onpick(undefined)} />
-        <span class="text"><span class="h3">Unknown</span><span class="small muted">Old workouts</span></span>
+        <span class="text"><span class="h3">Unknown</span><span class="small muted">Old workouts without a machine</span></span>
         {#if selected === undefined}<Icon name="check" />{/if}
       </label>
     </li>

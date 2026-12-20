@@ -36,11 +36,12 @@
   const ticked = $derived(item.sets.some((s) => s.done));
   let pickOpen = $state(false);
 
-  function pick(id: string | undefined) {
+  function pick(id: string | undefined): boolean {
     if (ex.gymSpecific) {
-      if (!setItemMachine(item, id)) return;
+      if (!setItemMachine(item, id)) return false;
     } else if (id !== undefined) setExerciseKit(ex.id, gymId, id);
     pickOpen = false;
+    return true;
   }
   const previous = $derived(lastSets(ex, gymId, item.machineId) ?? []);
   const suggestion = $derived(suggestionFor(item.plan, ex, gymId, item.machineId));
@@ -163,14 +164,12 @@
   {#if ex.gymSpecific || kit}
     <button class="gear small" onclick={() => (pickOpen = true)}
       aria-label={ex.gymSpecific ? `Machine for ${ex.name}: ${machine?.name ?? 'unknown'}. Change` : `Equipment for ${ex.name}: ${kitText}. Change`}>
-      {#if ex.gymSpecific}
-        <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />
-        <span class="gear-name">{machine?.name ?? 'Machine'}</span>
-      {:else}
-        <span class="gear-name">{kitText}</span>
-      {/if}
-      <Icon name="down" size={14} />
-      {#if ex.gymSpecific && note}<span class="gear-note muted">· {note}</span>{/if}
+      <span class="gear-top">
+        {#if ex.gymSpecific}<Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />{/if}
+        <span class="gear-name">{ex.gymSpecific ? machine?.name ?? 'Machine' : kitText}</span>
+        <Icon name="chevronDown" size={16} />
+      </span>
+      {#if ex.gymSpecific && note}<span class="gear-note muted">{note}</span>{/if}
     </button>
   {:else if note}
     <p class="note small"><Icon name="pin" size={16} /><span>{note}</span></p>
@@ -316,12 +315,13 @@
   .note { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--chalk-dim); }
   .note :global(svg) { flex: none; margin-top: 1px; color: var(--chalk-faint); }
   .gear {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; width: 100%; min-height: 44px; padding: 4px 8px;
+    display: grid; align-content: center; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px;
     border: 0; border-radius: var(--r-sm); background: var(--iron-2); color: var(--chalk-dim); text-align: left;
   }
   .gear :global(svg) { flex: none; color: var(--chalk-faint); }
   .gear-name { color: var(--chalk); font-weight: 600; }
-  .gear-note { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
+  .gear-top { display: flex; align-items: center; gap: 6px; }
+  .gear-note { overflow-wrap: anywhere; }
   .suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; }
   .target { font-size: 1rem; font-weight: 600; color: var(--ink-yellow); }
   .sets { display: grid; gap: 2px; }
