@@ -3,9 +3,12 @@
   import Icon from '../lib/components/Icon.svelte';
   import ExerciseName from '../lib/components/ExerciseName.svelte';
   import {
-    app, db, deleteExerciseById, exercise, setMeasure, gym, gymColor, historyFor, restoreExercise, saveExercise, setExerciseArchived,
-    setSetupIncrement, setSetupNote, setupIncrement, setupNote,
+    app, db, defaultMachine, deleteExerciseById, exercise, setMeasure, gym, gymColor, historyFor, kitOf, machinesFor,
+    restoreExercise, saveExercise, setExerciseArchived, setExerciseKit, setSetupIncrement, setSetupNote, setupIncrement, setupNote,
   } from '../lib/store.svelte';
+  import MachineSetup from '../lib/components/MachineSetup.svelte';
+  import { kitsFor } from '../lib/logic/weights';
+  import type { MachineFilter } from '../lib/logic/training';
   import { exerciseNameProblem, exerciseUsage } from '../lib/logic/library';
   import ExerciseTags from '../lib/components/ExerciseTags.svelte';
   import MuscleMap from '../lib/components/MuscleMap.svelte';
@@ -14,7 +17,7 @@
   import { navigate } from '../lib/router.svelte';
   import { e1rm, formatWeight, volume, workSets } from '../lib/logic/training';
   import { bestOf, repMaxes, type RecordKind } from '../lib/logic/records';
-  import { isGymSpecificEquipment, isTimed } from '../lib/model';
+  import { GYM_COLORS, isGymSpecificEquipment, isTimed, type Kit } from '../lib/model';
   import { dayLabel } from '../lib/format';
   import { formatRest } from '../lib/logic/rest';
   import RestPicker from '../lib/components/RestPicker.svelte';
@@ -58,8 +61,28 @@
   }
 
   const here = $derived(gym(app.gymId));
-  const hist = $derived(ex ? historyFor(ex, app.gymId, allGyms) : []);
+  // The machine filter needs one gym and at least one machine set up there.
+  const machines = $derived(ex?.gymSpecific && !allGyms ? machinesFor(ex.id, app.gymId) : []);
+  const filtering = $derived(machines.length > 0);
+  // 'all', 'unknown' or a machine id; until one is tapped the page opens on the machine used last.
+  let chosen = $state<string | undefined>();
+  const machineKey = $derived.by((): string => {
+    if (!ex || !filtering) return 'all';
+    if (chosen === 'all' || chosen === 'unknown' || machines.some((m) => m.id === chosen)) return chosen!;
+    if (!historyFor(ex, app.gymId).length) return 'all';
+    return defaultMachine(ex, app.gymId) ?? 'unknown';
+  });
+  const machineFilter = $derived<MachineFilter>(!filtering || machineKey === 'all' ? undefined : machineKey === 'unknown' ? null : machineKey);
+  const hist = $derived(ex ? historyFor(ex, app.gymId, allGyms, machineFilter) : []);
   const colorByGym = $derived(!!ex?.gymSpecific && allGyms);
+  const colorByMachine = $derived(filtering && machineKey === 'all');
+  // Machines take the gym ring colours in order (no meaning here: one gym is selected); Unknown stays grey.
+  const UNKNOWN_COLOR = 'var(--chalk-faint)';
+  const machineColor = (id: string | undefined) => {
+    const i = machines.findIndex((m) => m.id === id);
+    return i < 0 ? UNKNOWN_COLOR : `var(--gym-${GYM_COLORS[i % GYM_COLORS.length]})`;
+  };
+  const machineName = (id: string | undefined) => (id === undefined ? 'Unknown' : machines.find((m) => m.id === id)?.name ?? 'Unknown');
 
   const allSets = $derived(hist.flatMap((h) => h.entry.sets));
   const weighted = $derived(workSets(allSets).some((s) => s.weight > 0));
@@ -83,8 +106,8 @@
     for (const { session, entry } of [...hist].reverse()) {
       const x = Date.parse(session.startedAt);
       const g = gym(session.gymId);
-      const color = colorByGym ? gymColor(g) : undefined;
-      const note = g?.name;
+      const color = colorByGym ? gymColor(g) : colorByMachine ? machineColor(entry.machineId) : undefined;
+      const note = colorByMachine ? machineName(entry.machineId) : g?.name;
       const best = bestOf(entry.sets, mainKind);
       if (best) e.push({ x, y: Math.round(best.value * 10) / 10, color, note });
       const w = workSets(entry.sets);
@@ -95,8 +118,13 @@
   });
 
   const legend = $derived(
-    colorByGym ? db().gyms.filter((g) => hist.some((h) => h.session.gymId === g.id)).map((g) => ({ label: g.name, color: gymColor(g) })) : [],
+    colorByGym ? db().gyms.filter((g) => hist.some((h) => h.session.gymId === g.id)).map((g) => ({ label: g.name, color: gymColor(g) }))
+    : colorByMachine ? [...new Set(hist.map((h) => machines.some((m) => m.id === h.entry.machineId) ? h.entry.machineId : undefined))]
+      .map((id) => ({ label: machineName(id), color: machineColor(id) }))
+    : [],
   );
+
+  const kitText = (k: Kit) => (k.bar !== undefined ? `${k.name} ${formatWeight(k.bar)} kg` : k.name);
 
   const rm = $derived(repMaxes(allSets));
   const best = $derived(bestOf(allSets, mainKind));
@@ -155,13 +183,27 @@
       {/each}
     </div>
 
+    {#if filtering && tab !== 'setup'}
+      <div class="mfilter" role="group" aria-label="Machine">
+        <button class="chip" aria-pressed={machineKey === 'all'} onclick={() => (chosen = 'all')}>All</button>
+        {#each machines as m (m.id)}
+          <button class="chip" aria-pressed={machineKey === m.id} onclick={() => (chosen = m.id)}>
+            {#if machineKey === 'all'}<i class="swatch" style:background={machineColor(m.id)}></i>{/if}{m.name}
+          </button>
+        {/each}
+        <button class="chip" aria-pressed={machineKey === 'unknown'} onclick={() => (chosen = 'unknown')}>
+          {#if machineKey === 'all'}<i class="swatch" style:background={UNKNOWN_COLOR}></i>{/if}Unknown
+        </button>
+      </div>
+    {/if}
+
     {#if tab === 'history'}
       <ul class="list">
         {#each hist.slice(0, shown) as h, i (i)}
           <li class="hrow">
             <a class="spread plain" href="#/session/{encodeURIComponent(h.session.id)}">
               <span class="h3">{dayLabel(h.session.startedAt)}</span>
-              <span class="small muted where"><span class="gym-dot" style:--gym={gymColor(gym(h.session.gymId))}></span>{gym(h.session.gymId)?.name}</span>
+              <span class="small muted where"><span class="gym-dot" style:--gym={gymColor(gym(h.session.gymId))}></span>{gym(h.session.gymId)?.name}{#if colorByMachine}, {machineName(h.entry.machineId)}{/if}</span>
             </a>
             <p class="sets num">
               {#each h.entry.sets.filter((s) => s.type !== 'warmup') as s (s.id)}
@@ -170,7 +212,7 @@
             </p>
           </li>
         {:else}
-          <li class="muted empty">No sets logged{ex.gymSpecific && !allGyms ? ` at ${here?.name}` : ''} yet.</li>
+          <li class="muted empty">No sets logged{ex.gymSpecific && !allGyms ? ` at ${here?.name}` : ''}{filtering && machineKey !== 'all' ? ` on ${machineKey === 'unknown' ? 'Unknown' : machineName(machineKey)}` : ''} yet.</li>
         {/each}
       </ul>
       {#if hist.length > shown}
@@ -226,29 +268,42 @@
         {#if ex.gymSpecific}
           {@const stack = isGymSpecificEquipment(ex.equipment)}
           <p class="muted small">
-            Seat, pin and handle settings for each gym. They show on the workout screen when you train there.
-            {#if stack}Step is the smallest weight jump on this machine; leave it empty to use the gym’s step.{/if}
+            Machines, and the seat, pin and handle settings, for each gym. They show on the workout screen when you train there.
+            {#if stack}Each machine can have its own list of weights; without one the workout steps by the gym’s step.{/if}
           </p>
           {#each db().gyms as g (g.id)}
-            <div class="gym-setup" class:with-step={stack}>
+            <section class="gym-setup surface pad" aria-label="Setup at {g.name}">
+              <h3 class="h3 where"><span class="gym-dot" style:--gym={gymColor(g)}></span>{g.name}</h3>
               <label class="field">
-                <span class="where"><span class="gym-dot" style:--gym={gymColor(g)}></span>{g.name}</span>
+                <span>Setup note</span>
                 <input autocomplete="off" class="input" value={setupNote(ex.id, g.id) ?? ''} placeholder="e.g. Seat 4, pin 7"
                   onchange={(e) => setSetupNote(ex.id, g.id, e.currentTarget.value)} maxlength="200" />
               </label>
+              <MachineSetup {ex} gymId={g.id} weighted={stack} />
               {#if stack}
-                <label class="field">
-                  <span>Step (kg)</span>
+                <label class="field step">
+                  <span>Step without a machine (kg)</span>
                   <input autocomplete="off" class="input num" type="number" inputmode="decimal" min="0.1" max="100" step="0.1"
                     value={setupIncrement(ex.id, g.id) ?? ''} placeholder={formatWeight(g.stackIncrement)}
-                    aria-label={`Weight step at ${g.name} (kg)`}
+                    aria-label={`Weight step without a machine at ${g.name} (kg)`}
                     onchange={(e) => setSetupIncrement(ex.id, g.id, e.currentTarget.valueAsNumber)} />
                 </label>
               {/if}
-            </div>
+            </section>
           {/each}
         {:else}
           <p class="muted small">Free-weight exercises share history across gyms. Turn this on if the equipment differs from gym to gym.</p>
+          {#each db().gyms.filter((g) => kitsFor(ex, g).length > 1) as g (g.id)}
+            {@const current = kitOf(ex, g)}
+            <div class="field kits" role="group" aria-label="Equipment at {g.name}">
+              <span class="where"><span class="gym-dot" style:--gym={gymColor(g)}></span>{g.name}: equipment</span>
+              <div class="mfilter">
+                {#each kitsFor(ex, g) as k (k.id)}
+                  <button class="chip" aria-pressed={current?.id === k.id} onclick={() => setExerciseKit(ex.id, g.id, k.id)}>{kitText(k)}</button>
+                {/each}
+              </div>
+            </div>
+          {/each}
         {/if}
         <button class="rest-row" onclick={() => { draftRest = ex.restSec ?? db().settings.defaultRestSec; restOpen = true; }}>
           <Icon name="timer" />
@@ -339,8 +394,12 @@
   .plain { text-decoration: none; color: inherit; }
   .hrow { padding: 12px 0; }
   .where { display: inline-flex; align-items: center; gap: 6px; }
-  .gym-setup { display: grid; gap: 10px; }
-  .gym-setup.with-step { grid-template-columns: minmax(0, 1fr) 6.5rem; align-items: end; }
+  .gym-setup { display: grid; gap: 12px; }
+  .gym-setup h3 { margin: 0; }
+  .step { max-width: 16rem; }
+  .mfilter { display: flex; flex-wrap: wrap; gap: 6px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .kits { gap: 8px; }
   .sets { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; font-size: 1.1rem; color: var(--chalk-dim); }
   .sets .myo { color: var(--ink-green); }
   .empty { padding: 20px 0; }
