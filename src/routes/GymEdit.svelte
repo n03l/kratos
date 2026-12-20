@@ -1,10 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Icon from '../lib/components/Icon.svelte';
-  import { db, gym, locate, saveGym, setDefaultGym } from '../lib/store.svelte';
+  import NumberField from '../lib/components/NumberField.svelte';
+  import WeightsEditor from '../lib/components/WeightsEditor.svelte';
+  import { db, deleteKit, gym, locate, saveGym, setDefaultGym, uid } from '../lib/store.svelte';
+  import { equipmentIcon } from '../lib/format';
   import { formatDistance, parseCoords } from '../lib/logic/geo';
   import { formatWeight } from '../lib/logic/training';
-  import { GYM_COLORS, type Gym } from '../lib/model';
+  import { GYM_COLORS, type Gym, type KitEquipment } from '../lib/model';
+  import { LIMITS } from '../lib/repo/validate';
 
   let { id }: { id: string } = $props();
 
@@ -27,6 +31,22 @@
   function togglePlate(p: number) {
     if (!g || (g.plates.length === 1 && g.plates[0] === p)) return;
     g.plates = g.plates.includes(p) ? g.plates.filter((x) => x !== p) : [...g.plates, p].sort((a, b) => b - a);
+  }
+
+  const BAR_KINDS: [KitEquipment, string][] = [['barbell', 'Barbell'], ['other', 'Other']];
+  const SET_KINDS: [KitEquipment, string][] = [['dumbbell', 'Dumbbell'], ['barbell', 'Barbell'], ['other', 'Other']];
+
+  function addKit(bar: boolean) {
+    if (!g || g.kits.length >= LIMITS.kits) return;
+    g.kits.push(bar
+      ? { id: uid(), name: 'Bar', equipment: 'barbell', bar: 20, weights: [] }
+      : { id: uid(), name: 'Dumbbells', equipment: 'dumbbell', weights: [] });
+  }
+
+  function removeKit(kitId: string) {
+    if (!g) return;
+    g.kits = g.kits.filter((k) => k.id !== kitId);
+    deleteKit(g.id, kitId);
   }
 
   const RADII = [50, 100, 200, 500, 1000];
@@ -114,6 +134,39 @@
       </fieldset>
 
       <fieldset class="field">
+        <legend class="small muted">Equipment</legend>
+        {#each g.kits as k, i (k.id)}
+          <div class="kit">
+            <div class="kit-head">
+              <Icon name={equipmentIcon(k.equipment)} size={20} />
+              <input class="input" aria-label="Name" autocomplete="off" maxlength="40" bind:value={k.name}
+                onchange={() => { if (!k.name.trim()) k.name = k.bar !== undefined ? 'Bar' : 'Equipment'; }} />
+              <button type="button" class="icon-btn" aria-label="Delete {k.name || 'equipment'}" onclick={() => removeKit(k.id)}><Icon name="trash" size={18} /></button>
+            </div>
+            <label class="field"><span>Type</span>
+              <select class="input" bind:value={k.equipment}>
+                {#each (k.bar !== undefined ? BAR_KINDS : SET_KINDS) as [v, label] (v)}<option value={v}>{label}</option>{/each}
+              </select>
+            </label>
+            {#if k.bar !== undefined}
+              <NumberField label="Bar weight (kg)" value={k.bar} min={0} max={100} step={0.5} integer={false}
+                onvalue={(v) => { g!.kits[i].bar = v; }} />
+            {:else}
+              <WeightsEditor weights={k.weights} onchange={(w) => { g!.kits[i].weights = w; }}
+                empty="No weights yet. Add the dumbbells this gym has, e.g. a range 2–20 by 2." />
+            {/if}
+          </div>
+        {/each}
+        {#if g.kits.length < LIMITS.kits}
+          <div class="two">
+            <button type="button" class="btn ghost" onclick={() => addKit(true)}><Icon name="plus" size={18} /> Add bar</button>
+            <button type="button" class="btn ghost" onclick={() => addKit(false)}><Icon name="plus" size={18} /> Add weight set</button>
+          </div>
+        {/if}
+        <p class="small faint">A bar is loaded with the plates above. A weight set lists fixed weights, like dumbbells or a fixed barbell rack.</p>
+      </fieldset>
+
+      <fieldset class="field">
         <legend class="small muted">Location</legend>
         {#if g.location}
           <div class="loc">
@@ -169,6 +222,8 @@
   .two .btn { white-space: normal; padding: 0 12px; }
   .plates { display: flex; flex-wrap: wrap; gap: 8px; }
   .plates .chip { min-width: 54px; justify-content: center; font-size: 1.05rem; }
+  .kit { display: grid; gap: 10px; padding: 12px; background: var(--iron-1); border-radius: 12px; }
+  .kit-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
   .center { text-align: center; margin: 0; }
   .loc { display: grid; gap: 2px; margin-bottom: 4px; }
   .loc .num { font-size: 1.15rem; font-weight: 600; }

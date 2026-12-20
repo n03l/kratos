@@ -7,6 +7,7 @@ import {
   dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type MachineFilter, type Suggestion,
 } from './logic/training';
 import { addWeight, barWeight, cleanWeights, kitFor, ladderFor, machineOf, type Ladder } from './logic/weights';
+import { cleanKits } from './logic/kits';
 import { defaultMachineId, learnWeights, machineUse, moveToUnknown, uniqueName } from './logic/machines';
 import { restAfter, restCues, upNext, type RestContext } from './logic/rest';
 import { formatDistance, gymAt, type Fix } from './logic/geo';
@@ -1074,19 +1075,21 @@ export function saveGym(input: Gym) {
   const g: Gym = {
     ...input,
     name: cleanText(input.name, 60, gym(input.id)?.name ?? 'Gym'),
-    kits: input.kits.slice(0, LIMITS.kits).map((k) => ({
-      id: k.id,
-      name: cleanText(k.name, 40, 'Equipment'),
-      equipment: k.equipment,
-      ...(k.bar === undefined ? {} : { bar: clampNumber(k.bar, 0, 100, 20) }),
-      weights: cleanWeights(k.weights, LIMITS.weights),
-    })),
+    kits: cleanKits(input.kits, uid),
     stackIncrement: clampNumber(input.stackIncrement, 0.1, 100, 5),
   };
   const gyms = db().gyms;
   const i = gyms.findIndex((x) => x.id === g.id);
   if (i === -1) gyms.push(g);
   else gyms[i] = g;
+}
+
+/** Remove a kit from a gym; setups that pointed at it fall back to the first matching kit. */
+export function deleteKit(gymId: string, kitId: string) {
+  const g = gym(gymId);
+  if (!g) return;
+  g.kits = g.kits.filter((k) => k.id !== kitId);
+  for (const s of db().setups) if (s.gymId === gymId && s.kitId === kitId) delete s.kitId;
 }
 
 export function setDefaultGym(gymId: string) {
