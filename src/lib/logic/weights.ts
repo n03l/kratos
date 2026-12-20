@@ -1,4 +1,7 @@
-import { MAX_KG } from './training';
+import { isGymSpecificEquipment, type Exercise, type Gym, type GymSetup, type Kit, type Machine } from '../model';
+
+/** The heaviest weight a set may have (see validate.ts). */
+export const MAX_KG = 2000;
 
 /** The weights a piece of equipment can load: an explicit list (sorted, unique) or a grid `from + k * step`. */
 export type Ladder = { kind: 'list'; weights: number[] } | { kind: 'grid'; from: number; step: number };
@@ -90,4 +93,51 @@ export function rangeWeights(from: number, to: number, step: number, limit: numb
 export function addWeight(list: number[], w: number, limit: number): number[] {
   if (list.length >= limit || list.includes(w)) return list.slice();
   return cleanWeights([...list, w], limit);
+}
+
+/** Smallest jump available for an exercise at a gym; machines and cables can set their own in the gym setup. */
+export function incrementFor(ex: Exercise, gym: Gym, setup?: Pick<GymSetup, 'increment'>): number {
+  if (ex.equipment === 'barbell') return gym.plates.length ? 2 * Math.min(...gym.plates) : 2.5;
+  if (ex.equipment === 'dumbbell') return 2;
+  if (ex.equipment === 'bodyweight') return 2.5;
+  if (isGymSpecificEquipment(ex.equipment) && setup?.increment) return setup.increment;
+  return gym.stackIncrement;
+}
+
+/** The gym's kits an exercise can use: those of its equipment. */
+export const kitsFor = (ex: Exercise, gym: Gym): Kit[] => gym.kits.filter((k) => k.equipment === ex.equipment);
+
+/** The kit an exercise uses at a gym: the setup's choice when it still exists, else the first that fits. */
+export function kitFor(ex: Exercise, gym: Gym, setup?: GymSetup): Kit | undefined {
+  const kits = kitsFor(ex, gym);
+  return kits.find((k) => k.id === setup?.kitId) ?? kits[0];
+}
+
+export const machineOf = (setup: GymSetup | undefined, machineId: string | undefined): Machine | undefined =>
+  machineId === undefined ? undefined : setup?.machines?.find((m) => m.id === machineId);
+
+/**
+ * The weights an exercise can use at a gym: the selected machine's list, the kit's bar loaded with plates or its
+ * fixed weights, and otherwise a grid from 0 with the equipment's step.
+ */
+export function ladderFor(ex: Exercise, gym: Gym, setup?: GymSetup, machineId?: string): Ladder {
+  if (isGymSpecificEquipment(ex.equipment)) {
+    const m = machineOf(setup, machineId);
+    if (m?.weights.length) return { kind: 'list', weights: m.weights };
+  } else {
+    const kit = kitFor(ex, gym, setup);
+    if (kit?.bar !== undefined) return { kind: 'grid', from: kit.bar, step: plateStep(gym) };
+    if (kit?.weights.length) return { kind: 'list', weights: kit.weights };
+  }
+  return { kind: 'grid', from: 0, step: incrementFor(ex, gym, setup) };
+}
+
+/** Bar weight for the plate strip and warm-ups; 20 kg when the exercise has no bar kit. */
+export const barWeight = (ex: Exercise, gym: Gym, setup?: GymSetup): number => kitFor(ex, gym, setup)?.bar ?? 20;
+
+/** Two of the smallest plate: the smallest jump on a loaded bar. */
+function plateStep(gym: Gym): number {
+  let min = Infinity;
+  for (const p of gym.plates) if (p < min) min = p;
+  return Number.isFinite(min) ? 2 * min : 2.5;
 }

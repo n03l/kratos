@@ -100,7 +100,6 @@
       </fieldset>
 
       <div class="two">
-        <label class="field"><span>Bar weight (kg)</span><input autocomplete="off" class="input num" type="number" min="0" step="0.5" bind:value={g.bar} /></label>
         <label class="field"><span>Machine stack step (kg)</span><input autocomplete="off" class="input num" type="number" min="0.5" step="0.5" bind:value={g.stackIncrement} /></label>
       </div>
 

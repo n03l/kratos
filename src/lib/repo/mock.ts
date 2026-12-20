@@ -9,9 +9,9 @@ import { newestFirst } from './validate';
 
 const gyms: Gym[] = [
   // Locations are synthetic points a few km apart, not real places.
-  { id: 'iron', name: 'Iron District', color: 'red', bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5, location: { lat: 45.0, lng: 7.0, radiusM: 200 } },
-  { id: 'garage', name: 'Home garage', color: 'blue', bar: 20, plates: [20, 10, 5, 2.5], stackIncrement: 2.5, location: { lat: 45.02, lng: 7.03, radiusM: 100 } },
-  { id: 'office', name: 'Office gym', color: 'green', bar: 15, plates: [20, 10, 5, 2.5], stackIncrement: 7 },
+  { id: 'iron', name: 'Iron District', color: 'red', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5, location: { lat: 45.0, lng: 7.0, radiusM: 200 } },
+  { id: 'garage', name: 'Home garage', color: 'blue', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [20, 10, 5, 2.5], stackIncrement: 2.5, location: { lat: 45.02, lng: 7.03, radiusM: 100 } },
+  { id: 'office', name: 'Office gym', color: 'green', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 15, weights: [] }], plates: [20, 10, 5, 2.5], stackIncrement: 7 },
 ];
 
 const ex = (

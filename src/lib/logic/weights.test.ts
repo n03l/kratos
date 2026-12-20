@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addWeight, cleanWeights, rangeWeights, snapWeight, stepWeight } from './weights';
+import type { Exercise, Gym, GymSetup, Kit } from '../model';
+import { addWeight, barWeight, cleanWeights, kitFor, kitsFor, ladderFor, machineOf, rangeWeights, snapWeight, stepWeight } from './weights';
 
 const db = {
   kind: 'list',
@@ -76,5 +77,57 @@ describe('cleanWeights, rangeWeights, addWeight', () => {
     expect(addWeight([5, 10], 7.5, 300)).toEqual([5, 7.5, 10]);
     expect(addWeight([5], 5, 300)).toEqual([5]);
     expect(addWeight([5], 6, 1)).toEqual([5]);
+  });
+});
+
+describe('ladderFor', () => {
+  const ex = (id: string, equipment: Exercise['equipment']): Exercise =>
+    ({ id, name: id, muscles: [], equipment, gymSpecific: equipment === 'machine' || equipment === 'cable' });
+  const squat = ex('squat', 'barbell');
+  const curl = ex('curl', 'dumbbell');
+  const row = ex('row', 'cable');
+  const gym = (kits: Gym['kits']): Gym =>
+    ({ id: 'g', name: 'G', color: 'red', kits, plates: [20, 10, 5, 2.5, 1.25], stackIncrement: 5 });
+  const ez: Kit = { id: 'ez', name: 'EZ bar', equipment: 'barbell', bar: 10, weights: [] };
+  const olympic: Kit = { id: 'oly', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] };
+  const dbs: Kit = { id: 'db', name: 'Dumbbells', equipment: 'dumbbell', weights: [2, 4, 5] };
+
+  it('loads a bar kit with plates from the bar weight', () => {
+    expect(ladderFor(squat, gym([ez]))).toEqual({ kind: 'grid', from: 10, step: 2.5 });
+    expect(barWeight(squat, gym([ez]))).toBe(10);
+  });
+
+  it('uses a fixed-weight kit as a list', () => {
+    expect(ladderFor(curl, gym([ez, dbs]))).toEqual({ kind: 'list', weights: [2, 4, 5] });
+    expect(kitsFor(curl, gym([ez, dbs]))).toEqual([dbs]);
+  });
+
+  it('falls back to the equipment step without a kit', () => {
+    expect(ladderFor(curl, gym([ez]))).toEqual({ kind: 'grid', from: 0, step: 2 });
+    expect(barWeight(curl, gym([ez]))).toBe(20);
+  });
+
+  it('uses the selected machine list, or the stack step when it has none', () => {
+    const setup: GymSetup = {
+      gymId: 'g', exerciseId: 'row', note: '', increment: 2.5,
+      machines: [{ id: 'm', name: 'Left', weights: [59, 61.3] }, { id: 'e', name: 'Right', weights: [] }],
+    };
+    expect(machineOf(setup, 'm')?.name).toBe('Left');
+    expect(machineOf(setup, 'x')).toBeUndefined();
+    expect(machineOf(undefined, 'm')).toBeUndefined();
+    expect(ladderFor(row, gym([]), setup, 'm')).toEqual({ kind: 'list', weights: [59, 61.3] });
+    expect(ladderFor(row, gym([]), setup, 'e')).toEqual({ kind: 'grid', from: 0, step: 2.5 });
+    expect(ladderFor(row, gym([]), { ...setup, increment: undefined }, 'e')).toEqual({ kind: 'grid', from: 0, step: 5 });
+    expect(ladderFor(row, gym([]), setup)).toEqual({ kind: 'grid', from: 0, step: 2.5 });
+  });
+
+  it('picks the setup kit, or the first matching kit when it does not resolve', () => {
+    const g = gym([olympic, ez]);
+    const setup = (kitId: string): GymSetup => ({ gymId: 'g', exerciseId: 'squat', note: '', kitId });
+    expect(kitFor(squat, g, setup('ez'))).toBe(ez);
+    expect(ladderFor(squat, g, setup('ez'))).toEqual({ kind: 'grid', from: 10, step: 2.5 });
+    expect(kitFor(squat, g, setup('gone'))).toBe(olympic);
+    expect(ladderFor(squat, g, setup('gone'))).toEqual({ kind: 'grid', from: 20, step: 2.5 });
+    expect(kitFor(curl, gym([olympic, dbs]), { gymId: 'g', exerciseId: 'curl', note: '', kitId: 'oly' })).toBe(dbs);
   });
 });

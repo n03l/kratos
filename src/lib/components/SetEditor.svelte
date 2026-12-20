@@ -3,7 +3,7 @@
   import { isTimed } from '../model';
   import { formatWeight, stepValue } from '../logic/training';
   import { clock, parseSeconds, setText } from '../format';
-  import { setSetType, stepFor, updateSet } from '../store.svelte';
+  import { barOf, setSetType, stepFor, updateSet } from '../store.svelte';
   import Icon from './Icon.svelte';
   import PlateStrip from './PlateStrip.svelte';
   import Sheet from './Sheet.svelte';
@@ -98,7 +98,7 @@
       {/if}
 
       {#if ex.equipment === 'barbell' && s.weight > 0}
-        <PlateStrip weight={s.weight} {gym} />
+        <PlateStrip weight={s.weight} {gym} bar={barOf(ex, gym)} />
       {/if}
 
       {#if s.type !== 'myo' && s.type !== 'mini'}

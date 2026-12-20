@@ -6,7 +6,7 @@ import {
   warmupSets,
 } from './training';
 
-const gym: Gym = { id: 'g', name: 'G', color: 'red', bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5 };
+const gym: Gym = { id: 'g', name: 'G', color: 'red', kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [25, 20, 15, 10, 5, 2.5, 1.25], stackIncrement: 5 };
 const squat: Exercise = { id: 'sq', name: 'Squat', muscles: ['quads'], equipment: 'barbell', gymSpecific: false };
 const press: Exercise = { id: 'lp', name: 'Leg press', muscles: ['quads'], equipment: 'machine', gymSpecific: true };
 

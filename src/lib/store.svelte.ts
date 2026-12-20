@@ -6,6 +6,7 @@ import type {
 import {
   dropWeight, exerciseHistory, historyIndex, incrementFor, suggestNext, warmupSets, type Suggestion,
 } from './logic/training';
+import { barWeight, cleanWeights } from './logic/weights';
 import { restAfter, restCues, upNext, type RestContext } from './logic/rest';
 import { formatDistance, gymAt, type Fix } from './logic/geo';
 import { deleteExercise } from './logic/library';
@@ -313,6 +314,9 @@ export function setSetupIncrement(exerciseId: string, gymId: string, increment: 
 /** Smallest weight jump for an exercise at a gym, including the machine's own step. */
 export const stepFor = (ex: Exercise, g: Gym) => incrementFor(ex, g, setupFor(ex.id, g.id));
 
+/** Weight of the bar an exercise is loaded on at a gym (for the plate strip and warm-ups). */
+export const barOf = (ex: Exercise, g: Gym) => barWeight(ex, g, setupFor(ex.id, g.id));
+
 /** History scope for an exercise: its own gym for machines and cables, everywhere otherwise. */
 // Rebuilt only when saved workouts change, not on every lookup.
 const history = $derived(historyIndex(app.data?.sessions ?? []));
@@ -367,7 +371,7 @@ function plannedSets(plan: PlannedExercise, ex: Exercise, g: Gym): LoggedSet[] {
   const reps = s?.reps ?? scheme.repsMin;
   const sets: LoggedSet[] = [];
   if (plan.warmup === 'auto') {
-    for (const w of warmupSets(ex, g, weight, stepFor(ex, g))) sets.push(blankSet('warmup', w.weight, w.reps));
+    for (const w of warmupSets(ex, g, weight, stepFor(ex, g), barOf(ex, g))) sets.push(blankSet('warmup', w.weight, w.reps));
   }
   for (let i = 0; i < scheme.sets; i++) sets.push(blankSet('working', weight, reps));
   // Drops get lighter from today's weight; reps start from last time's drops.
@@ -900,7 +904,13 @@ export function saveGym(input: Gym) {
   const g: Gym = {
     ...input,
     name: cleanText(input.name, 60, gym(input.id)?.name ?? 'Gym'),
-    bar: clampNumber(input.bar, 0, 100, 20),
+    kits: input.kits.slice(0, LIMITS.kits).map((k) => ({
+      id: k.id,
+      name: cleanText(k.name, 40, 'Equipment'),
+      equipment: k.equipment,
+      ...(k.bar === undefined ? {} : { bar: clampNumber(k.bar, 0, 100, 20) }),
+      weights: cleanWeights(k.weights, LIMITS.weights),
+    })),
     stackIncrement: clampNumber(input.stackIncrement, 0.1, 100, 5),
   };
   const gyms = db().gyms;

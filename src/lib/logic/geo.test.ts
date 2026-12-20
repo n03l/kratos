@@ -3,7 +3,7 @@ import type { Gym } from '../model';
 import { distanceM, formatDistance, gymAt, parseCoords } from './geo';
 
 const gym = (id: string, lat: number, lng: number, radiusM = 200): Gym =>
-  ({ id, name: id, color: 'red', bar: 20, plates: [20], stackIncrement: 5, location: { lat, lng, radiusM } });
+  ({ id, name: id, color: 'red', kits: [], plates: [20], stackIncrement: 5, location: { lat, lng, radiusM } });
 
 describe('distanceM', () => {
   it('measures great-circle distance', () => {

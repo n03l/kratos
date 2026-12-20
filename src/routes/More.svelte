@@ -32,7 +32,7 @@
   let draftRest = $state(120);
   function addGym() {
     const id = uid();
-    saveGym({ id, name: 'New gym', color: GYM_COLORS[db().gyms.length % GYM_COLORS.length], bar: 20, plates: [20, 10, 5, 2.5], stackIncrement: 5 });
+    saveGym({ id, name: 'New gym', color: GYM_COLORS[db().gyms.length % GYM_COLORS.length], kits: [{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 20, weights: [] }], plates: [20, 10, 5, 2.5], stackIncrement: 5 });
     navigate(`/gyms/${id}`);
   }
 
@@ -61,12 +61,13 @@
     </div>
     <ul class="list">
       {#each db().gyms as g (g.id)}
+        {@const bar = g.kits.find((k) => k.equipment === 'barbell' && k.bar !== undefined)?.bar}
         <li>
           <a class="list-link" href="#/gyms/{encodeURIComponent(g.id)}">
             <span class="gym-dot big" style:--gym={gymColor(g)}></span>
             <span class="grow">
               <span class="h3">{g.name}{#if settings.defaultGymId === g.id}<span class="def small">Default</span>{/if}</span>
-              <span class="small muted">{formatWeight(g.bar)} kg bar, plates {g.plates.map(formatWeight).join(' ')}, stacks +{formatWeight(g.stackIncrement)} kg</span>
+              <span class="small muted">{#if bar !== undefined}{formatWeight(bar)} kg bar, {/if}plates {g.plates.map(formatWeight).join(' ')}, stacks +{formatWeight(g.stackIncrement)} kg</span>
               {#if g.location}<span class="small faint located"><Icon name="pin" size={14} /> Detected within {formatDistance(g.location.radiusM)}</span>{/if}
             </span>
             <Icon name="chevron" />

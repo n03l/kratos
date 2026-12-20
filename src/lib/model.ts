@@ -19,14 +19,37 @@ export interface Gym {
   id: string;
   name: string;
   color: GymColor;
-  /** Bar weight in kg for barbell lifts. */
-  bar: number;
+  /** Free-weight equipment: bars loaded with plates, dumbbell sets and other fixed weights. */
+  kits: Kit[];
   /** Plate sizes available, in kg (one of each size assumed to be plentiful). */
   plates: number[];
   /** Smallest weight jump for machines and cable stacks. */
   stackIncrement: number;
   /** Where the gym is, for picking it automatically when a workout starts. */
   location?: GymLocation;
+}
+
+/** Which exercises can use a kit: those with the same equipment. */
+export type KitEquipment = 'barbell' | 'dumbbell' | 'other';
+
+/** Free-weight equipment at a gym ("Equipment" in the UI). Ids and names are unique within the gym. */
+export interface Kit {
+  id: string;
+  name: string;
+  equipment: KitEquipment;
+  /** Loaded with the gym's plates: the bar's weight in kg. */
+  bar?: number;
+  /** Fixed weights when there is no bar; ascending and unique. */
+  weights: number[];
+}
+
+/** One machine or cable station for an exercise at a gym. Ids and names are unique within the setup. */
+export interface Machine {
+  id: string;
+  name: string;
+  note?: string;
+  /** Weights it can be set to; ascending and unique. */
+  weights: number[];
 }
 
 export interface GymLocation {
@@ -61,6 +84,10 @@ export interface GymSetup {
   note: string;
   /** Smallest weight jump on this machine or cable; falls back to the gym's `stackIncrement`. */
   increment?: number;
+  /** The kit this exercise uses at this gym; falls back to the first kit for its equipment. */
+  kitId?: string;
+  /** The machines or stations this exercise can be done on at this gym. */
+  machines?: Machine[];
 }
 
 export interface StraightScheme {
@@ -145,6 +172,8 @@ export interface SessionExercise {
   sets: LoggedSet[];
   /** Targets for this workout: copied from the routine, or a default plan for exercises added on the fly. */
   plan?: PlannedExercise;
+  /** The machine of the gym setup it was done on; missing = unknown. */
+  machineId?: string;
 }
 
 export interface SessionBlock {
@@ -178,8 +207,9 @@ export interface BodyEntry {
 /**
  * 2: routines can be archived. 3: setups can set the machine's weight step. 4: beep volume, pause music.
  * 5: straight sets can plan drop sets. 6: myo-reps removed; planned myo-reps load as straight sets.
+ * 7: gyms list their equipment (`kits`, the bar becomes a Barbell kit); setups list machines.
  */
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 7;
 
 /** A file to merge into existing data: a shared routine, some workouts, or a whole backup. */
 export interface ExportFile {

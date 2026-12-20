@@ -2,7 +2,7 @@
   import type { LoggedSet, SessionExercise } from '../model';
   import { formatWeight } from '../logic/training';
   import {
-    addSet, app, db, exercise, gym, lastSets, linkWithNext, moveBlock, removeExercise, removeSet,
+    addSet, app, barOf, db, exercise, gym, lastSets, linkWithNext, moveBlock, removeExercise, removeSet,
     setItemRest, setupNote, stepFor, startSetTimer, stopSetTimer, suggestionFor, toggleDone, unlink,
   } from '../store.svelte';
   import { isTimed } from '../model';
@@ -159,7 +159,7 @@
   {/if}
 
   {#if ex.equipment === 'barbell' && plateWeight > 0}
-    <PlateStrip weight={plateWeight} gym={g} />
+    <PlateStrip weight={plateWeight} gym={g} bar={barOf(ex, g)} />
   {/if}
 
   <div class="sets">
