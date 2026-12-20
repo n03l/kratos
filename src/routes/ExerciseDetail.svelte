@@ -66,6 +66,8 @@
   const filtering = $derived(machines.length > 0);
   // 'all', 'unknown' or a machine id; until one is tapped the page opens on the machine used last.
   let chosen = $state<string | undefined>();
+  // Another exercise or gym starts from the machine used last again.
+  $effect(() => { void [id, app.gymId]; chosen = undefined; });
   const machineKey = $derived.by((): string => {
     if (!ex || !filtering) return 'all';
     if (chosen === 'all' || chosen === 'unknown' || machines.some((m) => m.id === chosen)) return chosen!;

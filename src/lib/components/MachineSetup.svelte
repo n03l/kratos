@@ -34,6 +34,7 @@
   function remove() {
     if (doomed) deleteMachine(ex.id, gymId, doomed.id);
     doomed = null;
+    error = '';
     confirmOpen = false;
   }
 </script>
@@ -56,7 +57,7 @@
       {#if weighted}
         <div class="field">
           <span>Weights</span>
-          <WeightsEditor weights={m.weights} onchange={(weights) => updateMachine(ex.id, gymId, m.id, { weights })}
+          <WeightsEditor empty="No weights yet. Without a list the workout steps by the gym’s step." weights={m.weights} onchange={(weights) => { error = ''; updateMachine(ex.id, gymId, m.id, { weights }); }}
             learn={() => learnedWeights(ex.id, gymId, m.id)} />
         </div>
       {/if}
@@ -67,7 +68,7 @@
 
   {#if machines.length < LIMITS.machines}
     <form class="add" onsubmit={(e) => { e.preventDefault(); add(); }}>
-      <input class="input" bind:value={name} maxlength="40" placeholder="Machine name" aria-label="New machine name" autocomplete="off" />
+      <input class="input addname" bind:value={name} oninput={() => (error = '')} maxlength="40" placeholder="Machine name" aria-label="New machine name" autocomplete="off" />
       <button class="btn"><Icon name="plus" size={18} /> Add machine</button>
     </form>
   {:else}
@@ -95,6 +96,6 @@
   .top { display: flex; align-items: end; gap: 8px; }
   .grow { flex: 1; min-width: 0; }
   .add { display: flex; flex-wrap: wrap; gap: 8px; }
-  .add .input { flex: 1 1 10rem; min-width: 0; }
+  .addname { flex: 1 1 10rem; min-width: 0; }
   .err { color: var(--ink-red); }
 </style>

@@ -10,8 +10,8 @@
    * (when `learn` is given) the weights found in past workouts, shown first so the user can confirm them.
    */
   let {
-    weights, onchange, learn,
-  }: { weights: number[]; onchange: (w: number[]) => void; learn?: () => number[] } = $props();
+    weights, onchange, learn, empty = 'No weights yet.',
+  }: { weights: number[]; onchange: (w: number[]) => void; learn?: () => number[]; /** Text for an empty list. */ empty?: string } = $props();
 
   const full = $derived(weights.length >= LIMITS.weights);
   // Remounting the fields empties them after an add.
@@ -66,12 +66,12 @@
       {/each}
     </ul>
   {:else}
-    <p class="muted small none">No weights yet. Without a list the workout steps by the gym’s step.</p>
+    <p class="muted small">{empty}</p>
   {/if}
 
   {#if !full}
     {#key fieldKey}
-      <NumberField label="Add a weight (kg)" value={0} min={0} max={MAX_KG} step={0.5} integer={false} onvalue={add} />
+      <NumberField label="Add a weight (kg)" value={0} placeholder="e.g. 12.5" min={0} max={MAX_KG} step={0.5} integer={false} onvalue={add} />
     {/key}
   {/if}
 
@@ -83,18 +83,18 @@
   </div>
 
   {#if rangeOpen}
-    <div class="range">
+    <div class="rangebox">
       <NumberField label="From (kg)" value={from} min={0} max={MAX_KG} step={0.5} integer={false} onvalue={(v) => (from = v)} />
       <NumberField label="To (kg)" value={to} min={0} max={MAX_KG} step={0.5} integer={false} onvalue={(v) => (to = v)} />
       <NumberField label="Step (kg)" value={step} min={0} max={MAX_KG} step={0.5} integer={false} onvalue={(v) => (step = v)} />
-      <button type="button" class="btn primary" onclick={addRange}>Add</button>
+      <button type="button" class="btn primary rangego" onclick={addRange}>Add</button>
     </div>
   {/if}
 
   {#if found}
     <div class="found" role="status">
       {#if !found.length}
-        <p>Nothing to add yet. A weight needs to show up in at least two workouts on this machine.</p>
+        <p>Nothing to add yet. A weight needs to show up in at least two workouts.</p>
         <button type="button" class="btn sm" onclick={() => (found = null)}>OK</button>
       {:else if !fresh.length}
         <p>The weights from your workouts are already in the list.</p>
@@ -124,8 +124,8 @@
   .wchip :global(svg) { color: var(--chalk-faint); }
   .wchip:hover :global(svg) { color: var(--chalk); }
   .acts { display: flex; flex-wrap: wrap; gap: 8px; }
-  .range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
-  .range .btn { grid-column: 1 / -1; }
+  .rangebox { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
+  .rangego { grid-column: 1 / -1; }
   .found { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-md); background: var(--iron-0); }
   .note { color: var(--chalk-dim); }
 </style>
