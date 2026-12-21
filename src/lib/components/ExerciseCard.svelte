@@ -147,38 +147,41 @@
       <Icon name="down" size={18} />
     </button>
   {:else}
-  <header class="head">
-    {#if label}<span class="ss num" aria-label="Superset {label}">{label}</span>{/if}
-    <div class="titles">
-      <a class="h3 name" href="#/exercises/{encodeURIComponent(ex.id)}"><ExerciseName {ex} /></a>
-      <div class="meta small">
-        <span>{schemeText()}</span>
-        {#if !inSuperset}
-          <button class="rest" onclick={openRest} aria-label="Rest timer for {ex.name}: {formatRest(restSec)}. Change">
-            <Icon name="timer" size={15} />
-            <span class="num">Rest {formatRest(restSec)}</span>
-          </button>
-        {/if}
-        {#if machine}
-          <button class="rest" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: ${machine.name}. Change`}>
-            <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={15} />
-            <span class="gear-name">{machine.name}</span>
-            <Icon name="chevronDown" size={14} />
-          </button>
-        {/if}
-        {#if kit}
-          <button class="rest" onclick={() => openPick('kit')} aria-label={`Equipment for ${ex.name}: ${kitText}. Change`}>
-            <span class="gear-name">{kitText}</span>
-            <Icon name="chevronDown" size={14} />
-          </button>
-        {/if}
+  <div class="top">
+    <header class="head">
+      {#if label}<span class="ss num" aria-label="Superset {label}">{label}</span>{/if}
+      <div class="titles">
+        <a class="h3 name" href="#/exercises/{encodeURIComponent(ex.id)}"><ExerciseName {ex} /></a>
       </div>
+      {#if finished}
+        <button class="icon-btn" onclick={() => (reopened = false)} aria-label="Fold {ex.name}"><Icon name="up" /></button>
+      {/if}
+      <button class="icon-btn" onclick={() => (menuOpen = true)} aria-label="Options for {ex.name}"><Icon name="menu" /></button>
+    </header>
+    <!-- Below the header, not beside the buttons, so it gets the card's full width. -->
+    <div class="meta small">
+      <span>{schemeText()}</span>
+      {#if !inSuperset}
+        <button class="rest" onclick={openRest} aria-label="Rest timer for {ex.name}: {formatRest(restSec)}. Change">
+          <Icon name="timer" size={15} />
+          <span class="num">Rest {formatRest(restSec)}</span>
+        </button>
+      {/if}
+      {#if machine}
+        <button class="rest" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: ${machine.name}. Change`}>
+          <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={15} />
+          <span class="gear-name">{machine.name}</span>
+          <Icon name="chevronDown" size={14} />
+        </button>
+      {/if}
+      {#if kit}
+        <button class="rest" onclick={() => openPick('kit')} aria-label={`Equipment for ${ex.name}: ${kitText}. Change`}>
+          <span class="gear-name">{kitText}</span>
+          <Icon name="chevronDown" size={14} />
+        </button>
+      {/if}
     </div>
-    {#if finished}
-      <button class="icon-btn" onclick={() => (reopened = false)} aria-label="Fold {ex.name}"><Icon name="up" /></button>
-    {/if}
-    <button class="icon-btn" onclick={() => (menuOpen = true)} aria-label="Options for {ex.name}"><Icon name="menu" /></button>
-  </header>
+  </div>
 
   {#if ex.gymSpecific && !machine}
     <button class="gear small" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: unknown. Pick one`}>
@@ -313,7 +316,8 @@
   .head { display: flex; align-items: flex-start; gap: 10px; padding-left: 4px; }
   .titles { flex: 1; min-width: 0; }
   .name { display: block; text-decoration: none; overflow-wrap: anywhere; font-size: 1.125rem; }
-  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-top: 2px; color: var(--chalk-dim); }
+  .top { display: grid; gap: 2px; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 4px; color: var(--chalk-dim); }
   .ss {
     flex: none; display: grid; place-items: center; width: 34px; height: 28px; margin-top: 1px;
     border-radius: 6px; background: color-mix(in srgb, var(--plate-blue) 25%, transparent);
