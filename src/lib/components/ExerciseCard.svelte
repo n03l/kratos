@@ -29,8 +29,6 @@
   const g = $derived(gym(gymId)!);
   const setupText = $derived(ex.gymSpecific ? setupNote(ex.id, gymId) : undefined);
   const machine = $derived(ex.gymSpecific ? machinesFor(ex.id, gymId).find((m) => m.id === item.machineId) : undefined);
-  // The machine's own note wins over the setup's.
-  const note = $derived(machine?.note || setupText);
   // Bars and weight sets go with the equipment, gym-specific or not; kits are never machines or cables.
   const kit = $derived(kitsFor(ex, g).length > 1 ? kitOf(ex, g) : undefined);
   const kitText = $derived(kit ? kitLabel(kit) : '');
@@ -161,6 +159,19 @@
             <span class="num">Rest {formatRest(restSec)}</span>
           </button>
         {/if}
+        {#if machine}
+          <button class="rest" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: ${machine.name}. Change`}>
+            <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={15} />
+            <span class="gear-name">{machine.name}</span>
+            <Icon name="chevronDown" size={14} />
+          </button>
+        {/if}
+        {#if kit}
+          <button class="rest" onclick={() => openPick('kit')} aria-label={`Equipment for ${ex.name}: ${kitText}. Change`}>
+            <span class="gear-name">{kitText}</span>
+            <Icon name="chevronDown" size={14} />
+          </button>
+        {/if}
       </div>
     </div>
     {#if finished}
@@ -169,22 +180,11 @@
     <button class="icon-btn" onclick={() => (menuOpen = true)} aria-label="Options for {ex.name}"><Icon name="menu" /></button>
   </header>
 
-  {#if ex.gymSpecific}
-    <button class="gear small" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: ${machine?.name ?? 'unknown'}. Change`}>
-      <span class="gear-top">
-        <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />
-        <span class="gear-name">{machine?.name ?? 'Machine'}</span>
-        <Icon name="chevronDown" size={16} />
-      </span>
-      {#if note}<span class="gear-note muted">{note}</span>{/if}
-    </button>
-  {/if}
-  {#if kit}
-    <button class="gear small" onclick={() => openPick('kit')} aria-label={`Equipment for ${ex.name}: ${kitText}. Change`}>
-      <span class="gear-top">
-        <span class="gear-name">{kitText}</span>
-        <Icon name="chevronDown" size={16} />
-      </span>
+  {#if ex.gymSpecific && !machine}
+    <button class="gear small" onclick={() => openPick('machine')} aria-label={`Machine for ${ex.name}: unknown. Pick one`}>
+      <Icon name={ex.equipment === 'cable' ? 'cable' : 'machine'} size={16} />
+      <span class="gear-name">Pick machine</span>
+      <Icon name="chevronDown" size={16} />
     </button>
   {/if}
 
@@ -258,6 +258,7 @@
 </Sheet>
 
 <Sheet bind:open={pickOpen} title={pickKind === 'machine' ? 'Machine' : 'Equipment'} subtitle={ex.name}>
+  {#if pickKind === 'machine' && setupText && !machine?.note}<p class="pick-note small muted">{setupText}</p>{/if}
   <MachinePicker {ex} {gymId} kind={pickKind} selected={pickKind === 'machine' ? item.machineId : kit?.id}
     locked={pickKind === 'machine' && ticked} onpick={pick} />
 </Sheet>
@@ -327,13 +328,13 @@
   .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .rest-form { gap: 20px; }
   .gear {
-    display: grid; align-content: center; gap: 2px; width: 100%; min-height: 44px; padding: 6px 10px;
-    border: 0; border-radius: var(--r-sm); background: var(--iron-2); color: var(--chalk-dim); text-align: left;
+    display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 6px 10px;
+    border: 1px dashed var(--chalk-faint); border-radius: var(--r-sm); background: none; color: var(--chalk-dim);
+    text-align: left;
   }
   .gear :global(svg) { flex: none; color: var(--chalk-faint); }
-  .gear-name { color: var(--chalk); font-weight: 600; }
-  .gear-top { display: flex; align-items: center; gap: 6px; }
-  .gear-note { overflow-wrap: anywhere; }
+  .gear-name { color: var(--chalk); font-weight: 600; overflow-wrap: anywhere; }
+  .pick-note { margin: 0 0 8px; overflow-wrap: anywhere; }
   .suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; }
   .target { font-size: 1rem; font-weight: 600; color: var(--ink-yellow); }
   .sets { display: grid; gap: 2px; }
