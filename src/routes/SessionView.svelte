@@ -16,7 +16,8 @@
   import { recordText, sessionRecords } from '../lib/logic/records';
   import { setsPerMuscle } from '../lib/logic/muscles';
   import { previousEntry, versusLast, type VersusLast } from '../lib/logic/compare';
-  import { setText } from '../lib/format';
+  import { averageRest, restsTaken } from '../lib/logic/rest';
+  import { seconds, setText } from '../lib/format';
   import type { LoggedSet } from '../lib/model';
   import { navigate } from '../lib/router.svelte';
 
@@ -26,6 +27,7 @@
   const items = $derived(s?.blocks.flatMap((b) => b.items) ?? []);
   const records = $derived(s ? sessionRecords(s, db().sessions, db().exercises, historyByExercise()) : []);
   const g = $derived(s ? gym(s.gymId) : undefined);
+  const rests = $derived(s ? restsTaken(s) : new Map<string, number>());
   const muscles = $derived(setsPerMuscle(items, exercise));
   const workingSets = $derived(items.flatMap((i) => i.sets).filter((x) => x.type !== 'warmup').length);
 
@@ -223,6 +225,7 @@
           {#each b.items as it, ii (it.exerciseId + ii)}
             {@const ex = exercise(it.exerciseId)}
             {@const v = versus.get(`${bi}-${ii}`)}
+            {@const avgRest = averageRest(it.sets, rests)}
             <article class="ex">
               <div class="exhead">
                 <a class="h3 exname" href="#/exercises/{encodeURIComponent(it.exerciseId)}">{#if ex}<ExerciseName {ex} />{:else}Deleted exercise{/if}</a>
@@ -242,10 +245,13 @@
                     {:else}
                       <span class="b num">{badge(set, it.sets)}</span>
                       <span class="num">{setText(set, ex)}</span>
+                      {@const rest = rests.get(set.id)}
+                      {#if rest !== undefined}<span class="rest small num">Rest ~{seconds(rest)}</span>{/if}
                     {/if}
                   </li>
                 {/each}
               </ol>
+              {#if avgRest !== null}<p class="avg small muted num">Rest ~{seconds(avgRest)} on average</p>{/if}
               {#if editMode}
                 <div class="ex-actions">
                   {#if ex?.gymSpecific}
@@ -371,6 +377,8 @@
   .vs.up { color: var(--ink-yellow); font-weight: 600; }
   .sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .sets li { display: flex; align-items: baseline; gap: 10px; font-size: 1.05rem; }
+  .rest { margin-left: auto; color: var(--chalk-faint); white-space: nowrap; }
+  .avg { margin: 8px 0 0; }
   .set-btn {
     display: flex; align-items: center; gap: 10px; width: calc(100% + 16px); min-height: 44px; margin: 0 -8px; padding: 0 8px;
     border: 0; border-radius: var(--r-sm); background: var(--iron-2); color: inherit; text-align: left; font-size: inherit;

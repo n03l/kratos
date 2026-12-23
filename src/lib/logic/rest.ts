@@ -95,6 +95,46 @@ export function upNext(session: Session, fromBlock = 0): NextSet | null {
   return null;
 }
 
+/** Rough time under load per rep, to take the lifting out of the time between two ticks. */
+const REP_SEC = 3;
+/** A longer gap between ticks is an interruption or a forgotten tick, not a rest. */
+const MAX_GAP_SEC = 15 * 60;
+
+/**
+ * Estimated rest before each set of a workout, in seconds, by set id: the time since the previous tick of any
+ * exercise, less the time the set itself took. Left out where there is nothing sensible to say: the first tick,
+ * sets without a tick time or following one in their exercise, drop sets taken straight on, and very long gaps.
+ */
+export function restsTaken(session: Pick<Session, 'blocks'>): Map<string, number> {
+  const ticks: { set: LoggedSet; at: number; skip: boolean }[] = [];
+  for (const item of session.blocks.flatMap((b) => b.items)) {
+    const scheme = item.plan?.scheme;
+    const dropRest = scheme?.kind === 'straight' ? (scheme.dropRestSec ?? 0) : 0;
+    item.sets.forEach((set, i) => {
+      if (!set.done || !set.doneAt) return;
+      const afterUntimed = i > 0 && !item.sets[i - 1].doneAt;
+      ticks.push({ set, at: Date.parse(set.doneAt), skip: afterUntimed || (set.type === 'drop' && dropRest === 0) });
+    });
+  }
+  ticks.sort((a, b) => a.at - b.at);
+
+  const rests = new Map<string, number>();
+  for (let i = 1; i < ticks.length; i++) {
+    const { set, at, skip } = ticks[i];
+    const gap = (at - ticks[i - 1].at) / 1000;
+    if (skip || gap > MAX_GAP_SEC) continue;
+    const work = set.reps === 0 && set.durationSec !== undefined ? set.durationSec : set.reps * REP_SEC;
+    rests.set(set.id, Math.max(0, Math.round(gap - work)));
+  }
+  return rests;
+}
+
+/** Average rest between an exercise's working sets. The first has none: the time before it includes setting up. */
+export function averageRest(sets: LoggedSet[], rests: Map<string, number>): number | null {
+  const taken = sets.filter((s) => s.type === 'working').slice(1).flatMap((s) => rests.get(s.id) ?? []);
+  return taken.length ? Math.round(taken.reduce((a, b) => a + b, 0) / taken.length) : null;
+}
+
 export interface Cue {
   /** When to play, in ms before the end of the rest. */
   beforeEndMs: number;

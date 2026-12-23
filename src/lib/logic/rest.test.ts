@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoggedSet, PlannedExercise, Session, SessionExercise } from '../model';
-import { formatRest, restAfter, restCues, upNext, type RestContext } from './rest';
+import { averageRest, formatRest, restAfter, restCues, restsTaken, upNext, type RestContext } from './rest';
 
 let n = 0;
 const set = (type: LoggedSet['type'], reps = 8, done = true): LoggedSet => ({ id: String(n++), type, weight: 50, reps, done });
@@ -63,6 +63,48 @@ describe('restAfter', () => {
     s.blocks[0].roundRestSec = 150;
     expect(restAfter(s, 0, 0, a.sets[0], ctx)).toEqual({ sec: 15, label: 'Next: Incline press' });
     expect(restAfter(s, 0, 1, b.sets[0], ctx)).toEqual({ sec: 150, label: 'Superset round done' });
+  });
+});
+
+describe('restsTaken', () => {
+  const T0 = Date.parse('2026-12-23T17:00:00Z');
+  const at = (sec: number, over: Partial<LoggedSet> = {}): LoggedSet =>
+    ({ ...set('working', 10), doneAt: new Date(T0 + sec * 1000).toISOString(), ...over });
+  const rests = (blocks: SessionExercise[][]) => restsTaken(session(blocks.map((items, i) => ({ id: String(i), items }))));
+
+  it('takes the time the set took off the gap since the last tick', () => {
+    const sets = [at(0), at(150), at(400, { reps: 0, durationSec: 60 }), at(410)];
+    const r = rests([[item('a', sets)]]);
+    expect(sets.map((x) => r.get(x.id))).toEqual([undefined, 120, 190, 0]);
+    expect(averageRest(sets, r)).toBe(103);
+  });
+
+  it('follows tick order across the exercises of a superset', () => {
+    const a = [at(0), at(200)];
+    const b = [at(50), at(250)];
+    const r = rests([[item('a', a), item('b', b)]]);
+    expect([a[0], b[0], a[1], b[1]].map((x) => r.get(x.id))).toEqual([undefined, 20, 120, 20]);
+  });
+
+  it('says nothing after a set without a time, after a long gap, or with no times at all', () => {
+    const sets = [at(0), at(0, { doneAt: undefined }), at(300), at(300 + 901)];
+    expect(rests([[item('a', sets)]]).size).toBe(0);
+    expect(averageRest(sets, new Map())).toBeNull();
+    expect(rests([[item('a', [set('working'), set('working')])]]).size).toBe(0);
+    expect(restsTaken({ blocks: [] }).size).toBe(0);
+  });
+
+  it('skips drop sets unless they have a planned rest', () => {
+    const sets = [at(0), at(50, { type: 'drop' }), at(200)];
+    const p = plan(120);
+    expect([...rests([[item('a', sets, p)]]).values()]).toEqual([120]);
+    if (p.scheme.kind === 'straight') p.scheme.dropRestSec = 15;
+    expect([...rests([[item('a', sets, p)]]).values()]).toEqual([20, 120]);
+  });
+
+  it('leaves warmups and the first working set out of the average', () => {
+    const sets = [at(0, { type: 'warmup' }), at(100, { type: 'warmup' }), at(500), at(650)];
+    expect(averageRest(sets, rests([[item('a', sets)]]))).toBe(120);
   });
 });
 

@@ -146,6 +146,10 @@ Timed exercises progress 5 seconds at a time.
 
 - **History**: a monthly calendar and every workout, filterable by gym, with its start time, duration and volume. Open a
   workout to see its sets, notes, a body map of the muscles it worked (shaded by hard sets) and the records you set.
+- **Rest you took**: each set in a saved workout shows roughly how long you rested before it, and each exercise its
+  average, e.g. "Rest ~2:40 on average". Kratos notes the time you tick a set and takes off about 3 seconds per rep
+  (or the time held), so tick each set as soon as you finish it. Sets logged at the finish or added later have no
+  time, nor do workouts from before this was added.
 - **Fixing a workout**: open it and tap **Edit**. Tap a set to change or delete it, add sets or exercises you
   forgot, remove an exercise, change the name, date and time, length, gym or notes, or delete the whole workout. If you used a different machine than the one recorded, pick the right
   one for that exercise.

@@ -256,8 +256,21 @@ function routine(v: unknown, p: string): Routine {
   };
 }
 
+/** Milliseconds of a date and time within the years the app supports, or null. */
+function dateMs(text: string): number | null {
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) && ms >= Date.UTC(1900, 0, 1) && ms <= Date.UTC(9999, 0, 1) ? ms : null;
+}
+
+/** When a set was ticked, as ISO text. It only feeds the rest estimate, so a bad one is dropped, not refused. */
+function tickTime(v: unknown): string | undefined {
+  const ms = typeof v === 'string' && v.length <= 40 ? dateMs(v) : null;
+  return ms === null ? undefined : new Date(ms).toISOString();
+}
+
 function loggedSet(v: unknown, p: string): LoggedSet {
   const o = obj(v, p);
+  const done = bool(get(o, 'done'), `${p}.done`);
   return {
     id: id(get(o, 'id'), `${p}.id`),
     type: oneOf(get(o, 'type'), SET_TYPES, `${p}.type`),
@@ -265,7 +278,8 @@ function loggedSet(v: unknown, p: string): LoggedSet {
     reps: num(get(o, 'reps'), `${p}.reps`, 0, 1000, true),
     durationSec: opt(get(o, 'durationSec'), (x) => num(x, `${p}.durationSec`, 0, 86_400, true)),
     rir: opt(get(o, 'rir'), (x) => num(x, `${p}.rir`, 0, 10, true)),
-    done: bool(get(o, 'done'), `${p}.done`),
+    done,
+    doneAt: done ? tickTime(get(o, 'doneAt')) : undefined,
   };
 }
 
@@ -289,8 +303,7 @@ function uniqueNested<B extends { id: string; items: unknown[] }>(blocks: B[]): 
 
 function session(v: unknown, p: string): Session {
   const o = obj(v, p);
-  const ms = Date.parse(str(get(o, 'startedAt'), `${p}.startedAt`, 40, 1));
-  if (!Number.isFinite(ms) || ms < Date.UTC(1900, 0, 1) || ms > Date.UTC(9999, 0, 1)) fail(`${p}.startedAt`, 'expected a date and time');
+  const ms = dateMs(str(get(o, 'startedAt'), `${p}.startedAt`, 40, 1)) ?? fail(`${p}.startedAt`, 'expected a date and time');
   return {
     id: id(get(o, 'id'), `${p}.id`),
     name: str(get(o, 'name'), `${p}.name`, 60, 1),

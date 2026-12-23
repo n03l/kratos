@@ -217,6 +217,31 @@ describe('archived routines and exercises', () => {
   });
 });
 
+describe('tick times (snapshot 8)', () => {
+  const load = (over: Record<string, unknown>) => {
+    const s = JSON.parse(JSON.stringify(seed(new Date('2026-10-26T12:00:00Z'))));
+    Object.assign(s.sessions[0].blocks[0].items[0].sets[0], over);
+    return roundTrip(s).sessions[0].blocks[0].items[0].sets[0];
+  };
+
+  it('keeps the time to the millisecond, in UTC', () => {
+    expect(load({ doneAt: '2026-10-25T17:42:08.315Z' }).doneAt).toBe('2026-10-25T17:42:08.315Z');
+    expect(load({ doneAt: '2026-10-25T18:42:08.315+01:00' }).doneAt).toBe('2026-10-25T17:42:08.315Z');
+  });
+
+  it('drops a time that makes no sense, or on a set that is not done', () => {
+    for (const doneAt of ['<img src=x onerror=alert(1)>', '', 5, null, [], {}, '0001-01-01T00:00:00Z', 'x'.repeat(1000)]) {
+      expect(Object.hasOwn(load({ doneAt }), 'doneAt')).toBe(false);
+    }
+    expect(Object.hasOwn(load({ done: false, doneAt: '2026-10-25T17:42:08.315Z' }), 'doneAt')).toBe(false);
+  });
+
+  it('reads version 7 files, which had none', () => {
+    const back = roundTrip({ ...seed(new Date('2026-10-26T12:00:00Z')), version: 7 });
+    expect(back.version).toBe(SNAPSHOT_VERSION);
+  });
+});
+
 describe('data the screens rely on', () => {
   const withSession = (edit: (s: ReturnType<typeof seed>['sessions'][number]) => void) => {
     const snap = seed(new Date('2026-10-26T12:00:00Z'));
@@ -278,7 +303,7 @@ describe('gym equipment and machines (snapshot 7)', () => {
     delete s.gyms[0].kits;
     s.gyms[0].bar = 15;
     const back = roundTrip(s);
-    expect(back.version).toBe(7);
+    expect(back.version).toBe(SNAPSHOT_VERSION);
     expect(back.gyms[0].kits).toEqual([{ id: 'barbell', name: 'Barbell', equipment: 'barbell', bar: 15, weights: [] }]);
     expect(Object.hasOwn(back.gyms[0], 'bar')).toBe(false);
     delete s.gyms[0].bar;

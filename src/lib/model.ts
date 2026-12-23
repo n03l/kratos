@@ -165,6 +165,8 @@ export interface LoggedSet {
   durationSec?: number;
   rir?: number;
   done: boolean;
+  /** ISO timestamp of the tick; missing when it wasn't ticked live (logged at the finish, or added later). */
+  doneAt?: string;
 }
 
 export interface SessionExercise {
@@ -208,8 +210,9 @@ export interface BodyEntry {
  * 2: routines can be archived. 3: setups can set the machine's weight step. 4: beep volume, pause music.
  * 5: straight sets can plan drop sets. 6: myo-reps removed; planned myo-reps load as straight sets.
  * 7: gyms list their equipment (`kits`, the bar becomes a Barbell kit); setups list machines.
+ * 8: sets record when they were ticked (`doneAt`).
  */
-export const SNAPSHOT_VERSION = 7;
+export const SNAPSHOT_VERSION = 8;
 
 /** A file to merge into existing data: a shared routine, some workouts, or a whole backup. */
 export interface ExportFile {

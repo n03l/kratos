@@ -124,6 +124,13 @@ never by hand, so "BW +10 kg × 6" and "45 s" stay consistent.
 - `planMerge` keeps an existing gym's kits, merges setups' machines by normalised name (weights unioned) and
   remaps imported `machineId`s.
 
+## Tick times (snapshot 8)
+
+`LoggedSet.doneAt` (ISO UTC, ms) is set and cleared only by `toggleDone`. `logUnticked` and sets added to a saved
+workout leave it out, because the time would be false, and moving a workout's date doesn't change it. Users join it
+with heart rate data from outside the app, so keep it the real time of the tick. `restsTaken` and `averageRest`
+(`logic/rest.ts`) estimate rests from it for `SessionView`; the estimates are never stored.
+
 ## Rest timer and sound
 
 - Which rest follows a set is `restAfter` in `logic/rest.ts`: workout or routine rest, then the exercise default,

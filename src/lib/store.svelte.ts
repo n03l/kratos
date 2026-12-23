@@ -756,7 +756,11 @@ export function toggleDone(blockIndex: number, itemIndex: number, set: LoggedSet
   if (!s) return;
   unlockSound();
   set.done = !set.done;
-  if (!set.done) return;
+  if (!set.done) {
+    delete set.doneAt;
+    return;
+  }
+  set.doneAt = new Date().toISOString();
   const item = s.blocks[blockIndex]?.items[itemIndex];
   if (!item) return;
   app.upNextFrom = blockIndex;
